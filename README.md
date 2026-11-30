@@ -60,7 +60,7 @@ As of Nov 24, 2026:
 
 The parts not yet stitched on, said plainly:
 
-- **Nobody has talked to Franki on a Kiroween Demo visit yet.** The visit was walked on screen: the lab, both sheets, the memories, the clock, Start over and sign-out. Its spoken path runs in tests on scripted model answers only. A demo visit can't place a phone call, and it has no account balance to read.
+- **A Kiroween Demo visit has had one spoken call so far.** On Nov 30 it opened with the takeout pattern, recalled one of Jeffrey's memories and looked up his calendar week. That week came back on the card without being said; it is said out loud since a fix the same day, which no call has tried yet. Asking about mail or money and saying yes to the offer haven't been tried in a call on a demo visit: those run in tests on scripted model answers. A demo visit can't place a phone call, and it has no account balance to read.
 - **Reminders.** One-shot reminders are planned and tested, but no route offers one yet, and nothing recurs.
 - **Goals.** Franki saves a goal you mention, but nothing acts on it yet.
 - **An approval card before a phone call.** A call dials as soon as you ask, so your own "call this number" is the confirmation, and the call's log row is the audit entry. A forget doesn't end a call already in progress.
