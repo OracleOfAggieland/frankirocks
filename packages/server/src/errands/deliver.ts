@@ -26,6 +26,7 @@
  */
 import {
   type Au,
+  ERRAND_CALENDAR_ATTRIBUTION,
   ERRAND_CARD_KEEP_MS,
   ERRAND_FOUND_LEAD,
   ERRAND_HELD_LINE,
@@ -242,7 +243,13 @@ export function errandWords(e: Pick<Errand, "outcome" | "about" | "notice" | "li
   // Review fix T9: "on your screen" only when the card shows that line to this audience; else the held line.
   const carded = verdicts.some((v) => v.shown === "card" && cardShows(v, audience));
   if (said.length === 0) return { text: carded ? ERRAND_ON_SCREEN_LINE : ERRAND_HELD_LINE, sens: "S0", said: [] };
-  const lines = said.map((v) => (v.line.attribution === null ? v.line.text : `${v.line.attribution} ${v.line.text}`));
+  // Owner, Nov 30: the calendar's attribution is said once for the lines that follow each other, never before each.
+  // A sender's attribution stays on every line it covers.
+  const lines = said.map((v, i) => {
+    const a = v.line.attribution;
+    const repeated = a === ERRAND_CALENDAR_ATTRIBUTION && i > 0 && said[i - 1]!.line.attribution === a;
+    return a === null || repeated ? v.line.text : `${a} ${v.line.text}`;
+  });
   const text = [ERRAND_FOUND_LEAD, ...lines, ...(carded ? [ERRAND_REST_ON_SCREEN_LINE] : [])].join(" ").slice(0, 1024);
   const sens: Sens = said.some((v) => v.line.sens === "S1") ? "S1" : "S0";
   return { text, sens, said };

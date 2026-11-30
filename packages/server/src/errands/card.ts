@@ -3,7 +3,7 @@
  * source behind those lines: sender, subject and date for mail; title and time for an event. No links, and no text
  * from a message other than its subject and the helper's line.
  */
-import { type Au, type Card, ERRAND_LABEL_CHARS, ERRAND_UNMAILED_MARKER, type Errand, type ErrandRead, type ErrandSource, type ID, type Ref, type Sens, aboutPhrase, cleanErrandText, errandAddressLabel, SAFE_NAME_FALLBACK, safeName } from "@franki/core";
+import { type Au, type Card, ERRAND_CALENDAR_ATTRIBUTION, ERRAND_LABEL_CHARS, ERRAND_UNMAILED_MARKER, type Errand, type ErrandRead, type ErrandSource, type ID, type Ref, type Sens, aboutPhrase, cleanErrandText, errandAddressLabel, SAFE_NAME_FALLBACK, safeName } from "@franki/core";
 import type { LineVerdict } from "./gate";
 
 const SENS: readonly Sens[] = ["S0", "S1", "S2"];
@@ -55,7 +55,9 @@ export function errandCard(errand: Errand, verdicts: readonly LineVerdict[], x: 
   // audience isn't given, which fails closed) only S0 lines that rest on no third party's text show.
   const shown = verdicts.filter((v) => cardShows(v, x.audience));
   if (shown.length === 0) return null;
-  const lines = shown.map((v) => (v.line.attribution === null ? v.line.text : `${v.line.attribution} ${v.line.text}`));
+  // Owner, Nov 30: a card titled "From your calendar" doesn't repeat "On your calendar:" on each of its lines.
+  const titled = errand.about.length === 1 && errand.about[0] === "calendar";
+  const lines = shown.map((v) => (v.line.attribution === null || (titled && v.line.attribution === ERRAND_CALENDAR_ATTRIBUTION) ? v.line.text : `${v.line.attribution} ${v.line.text}`));
   const refs = [...new Set(shown.flatMap((v) => v.line.refs))];
   const reads = refs.map((r) => errand.reads.find((x) => x.ref === r)).filter((r) => r !== undefined);
   // Review fix T4: a run shown someone the owner hasn't written to says so, once.

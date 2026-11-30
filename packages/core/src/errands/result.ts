@@ -11,6 +11,7 @@ import type { ErrandLine, ErrandSource } from "../schema/records";
 import { civilDay } from "../time";
 import { safeName } from "../safe-name";
 import { ERRAND_LINES_MAX, ERRAND_LINE_CHARS, ERRAND_LINE_REFS_MAX, ERRAND_OUTCOMES, type ErrandOutcome } from "./limits";
+import { ERRAND_CALENDAR_ATTRIBUTION } from "./lines";
 
 /** One ref as the check sees it: the Evidence behind it, reread now. Null `cls` means it is gone or unreadable. */
 export interface ErrandRefView {
@@ -55,9 +56,12 @@ export function parsePlannerOutput(text: string | null): PlannerOutput | null {
   return { outcome: o.outcome as ErrandOutcome, lines };
 }
 
-/** "From Dana Park, Tuesday:", from the source's own fields through `safeName`, in the owner's zone. */
+/**
+ * "From Dana Park, Tuesday:", from the source's own fields through `safeName`, in the owner's zone. An event is
+ * attributed to the owner's calendar (`ERRAND_CALENDAR_ATTRIBUTION`; owner, Nov 30).
+ */
 export function errandAttribution(source: ErrandSource, nowMs: number, zone: string): string {
-  if (source.kind !== "mail") return "From someone else's invitation:";
+  if (source.kind !== "mail") return ERRAND_CALENDAR_ATTRIBUTION;
   const at = Date.parse(source.at);
   if (!Number.isFinite(at)) return `From ${safeName(source.from)}:`;
   const day = civilDay(at, zone);

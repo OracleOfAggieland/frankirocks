@@ -72,6 +72,12 @@ export const ERRAND_NONE_READ_LINE = "No mail or calendar look-up has come back 
 
 /** Said before the found lines when the result is said in full (ruling 9). */
 export const ERRAND_FOUND_LEAD = "Found it.";
+/**
+ * Owner, Nov 30: code's attribution for a line that rests on the owner's calendar in a run shown someone else's
+ * invitation. It names the place the words came from, the way a mail line names its sender; S0, and names nobody.
+ * Said once for the lines that follow each other (`errandWords`).
+ */
+export const ERRAND_CALENDAR_ATTRIBUTION = "On your calendar:";
 /** Said when the helper answered `nothing`. */
 export function errandNothingLine(about: readonly ErrandAbout[]): string {
   return `I looked through ${aboutPhrase(about)} and didn't find anything on that.`;
@@ -108,7 +114,8 @@ export const ERRAND_ON_SCREEN_LINE = "I found something. It's on your screen.";
 export const ERRAND_REST_ON_SCREEN_LINE = "The rest is on your screen.";
 /**
  * Review fix T4: one card line on any run whose planner was shown an invite from someone else (owner ruling, Nov 19:
- * no longer for mail, which is attributed line by line). Code-worded, S0, and names nobody.
+ * no longer for mail, which is attributed line by line). Code-worded, S0, and names nobody. It stays on the card now
+ * that such a run may be spoken (owner, Nov 30).
  */
 export const ERRAND_UNMAILED_MARKER = "While looking this up, I read invites from other people.";
 /** Ruling 10: the result is held, and nothing of it is shown here. */

@@ -1,5 +1,5 @@
 /** Brief 049 part A, the review fixes: each test reproduces one reviewer finding on fakes (see brief 049's report). */
-import { ERRAND_CARD_KEEP_MS, ERRAND_LEASE_MS, ERRAND_OFFER_MS, ERRAND_STUCK_MS, ERRAND_TOOL_CALLS_MAX, type Errand, type Job, msFromTs, tsFromMs, ERRAND_ON_SCREEN_LINE, ERRAND_RESULT_TTL_MS, ERRAND_SILENCE_MS, type ID, type Ledger, type Session, type Turn, errandFailedLine, errandNothingLine } from "@franki/core";
+import { ERRAND_CALENDAR_ATTRIBUTION, ERRAND_CARD_KEEP_MS, ERRAND_FOUND_LEAD, ERRAND_LEASE_MS, ERRAND_OFFER_MS, ERRAND_STUCK_MS, ERRAND_TOOL_CALLS_MAX, type Errand, type Job, msFromTs, tsFromMs, ERRAND_ON_SCREEN_LINE, ERRAND_RESULT_TTL_MS, ERRAND_SILENCE_MS, type ID, type Ledger, type Session, type Turn, errandFailedLine, errandNothingLine } from "@franki/core";
 import { describe, expect, it } from "vitest";
 import { receiptRoute } from "../routes/receipt";
 import { stateRoute } from "../routes/state";
@@ -57,6 +57,17 @@ describe("V1: a run is tainted by what the planner was shown, not by what it cit
     x.mail.push(await seedMail(x.rig, "invite", { text: "Door code 4471.", event: true }));
     const st = await ranAndPolled(x);
     expect(st.body.proactive?.whisper.text ?? "").not.toContain("4471");
+  });
+
+  // Owner, Nov 30: a demo visitor's week was card only because most of its events were someone else's invitations.
+  it("a week that rests on someone else's invitations is said, as the calendar's", async () => {
+    const x = await setup([{ call: "search_mail" }, { outcome: "answered", lines: [{ text: "Mon: Budget review, 6:30 PM.", refs: ["r1"] }, { text: "Thu: Rehearsal, 6:15 PM; gym, 7 PM.", refs: ["r2", "r3"] }] }], { noMail: true });
+    x.mail.push(await seedMail(x.rig, "review", { text: "Budget review", event: true, sens: "S1" }));
+    x.mail.push(await seedMail(x.rig, "rehearsal", { text: "Rehearsal", event: true, sens: "S1" }));
+    x.mail.push(await seedMail(x.rig, "gym", { text: "Gym", event: true, cls: "O", sens: "S1" }));
+    const st = await ranAndPolled(x);
+    expect(st.body.proactive?.whisper.text).toBe(`${ERRAND_FOUND_LEAD} ${ERRAND_CALENDAR_ATTRIBUTION} Mon: Budget review, 6:30 PM. Thu: Rehearsal, 6:15 PM; gym, 7 PM.`);
+    expect((await errandOf(x))?.lines.map((l) => [l.speak, l.cls, l.attribution])).toEqual([[true, "T", ERRAND_CALENDAR_ATTRIBUTION], [true, "T", ERRAND_CALENDAR_ATTRIBUTION]]);
   });
 
   it("a line citing two mailed senders names both", async () => {

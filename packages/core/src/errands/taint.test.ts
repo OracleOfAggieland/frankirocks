@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { ErrandRead } from "../schema/records";
 import { sayExactly } from "../voice/lines";
 import { cleanErrandText } from "./clean";
+import { ERRAND_CALENDAR_ATTRIBUTION } from "./lines";
 import { errandAttributionFor, taintErrandLines } from "./taint";
 
 const at = { nowMs: Date.UTC(2026, 10, 4, 18), zone: "America/Chicago" };
@@ -48,6 +49,33 @@ describe("taintErrandLines", () => {
   it("an opaque run is card only", () => {
     const own = mail("r1", "Owner", { cls: "O", sender: null });
     expect(taintErrandLines([line(["r1"], "O")], [own], [view(own)], at, true)[0]?.speak).toBe(false);
+  });
+  // Owner, Nov 30: a calendar answer was card only whenever one event of the week was someone else's invitation.
+  const event = (ref: string, cls: ErrandRead["cls"] = "T"): ErrandRead => ({
+    ref, evidenceId: `e-${ref}` as never, rev: 1, cls, sens: "S1", shown: true, sender: null,
+    source: { kind: "event", title: "Budget review", startsAt: "2026-11-05T00:30:00.000Z", allDay: false },
+  });
+  it("a week of invitations and own events is spoken, attributed to the calendar", () => {
+    const reads = [event("r1"), event("r2"), event("r3", "O")];
+    const out = taintErrandLines([line(["r1", "r2"]), line(["r2", "r3"]), line(["r3"], "O")], reads, reads.map(view), at);
+    expect(out).toHaveLength(3);
+    for (const l of out) expect(l).toMatchObject({ speak: true, cls: "T", sens: "S1", attribution: ERRAND_CALENDAR_ATTRIBUTION });
+  });
+  it("a line that mixes an invitation with mail is card only, and the mail line beside it is still spoken", () => {
+    const [invite, dana] = [event("r1"), mail("r2", "Dana Park")];
+    const out = taintErrandLines([line(["r1", "r2"]), line(["r2"]), line(["r1"])], [invite, dana], [invite, dana].map(view), at);
+    expect(out[0]?.speak).toBe(false);
+    expect(out[1]).toMatchObject({ speak: true, attribution: "From Dana Park, yesterday:" });
+    expect(out[2]).toMatchObject({ speak: true, attribution: ERRAND_CALENDAR_ATTRIBUTION });
+  });
+  it("an own event beside someone's mail is card only: the mail's words can't be said as the calendar's", () => {
+    const [own, dana] = [event("r1", "O"), mail("r2", "Dana Park")];
+    expect(taintErrandLines([line(["r1"], "O")], [own, dana], [own, dana].map(view), at)[0]).toMatchObject({ speak: false, attribution: null });
+  });
+  it("an invitation beside mail from a sender nobody can name, or in an opaque run, is card only", () => {
+    const [invite, unnamed] = [event("r1"), mail("r2", "Stranger", { sender: null })];
+    expect(taintErrandLines([line(["r1"])], [invite, unnamed], [invite, unnamed].map(view), at)[0]?.speak).toBe(false);
+    expect(taintErrandLines([line(["r1"])], [invite], [view(invite)], at, true)[0]?.speak).toBe(false);
   });
   it("attribution: one or two senders, same or different days", () => {
     expect(errandAttributionFor([mail("r1", "Dana Park")], at.nowMs, at.zone)).toBe("From Dana Park, yesterday:");

@@ -8,11 +8,12 @@
  *     speaker (a typed turn, or judge `O`), as for a recall (contract question E-260);
  *   - a third-party line carries its senders: `mailedByOwner` only when the run's taint let it be spoken, which it
  *     does only when every shown third-party read was mail with a sender code can name (review fix V1; owner ruling,
- *     Nov 19: whether or not the owner has mailed that sender, so here `mailedByOwner` means "a sender code names").
+ *     Nov 19: whether or not the owner has mailed that sender, so here `mailedByOwner` means "a sender code names")
+ *     or an invitation on the owner's calendar (owner, Nov 30: then it means "a source code names", the calendar).
  *
  * Then, only lowering (the Gate's modifiers only subtract, and so does this):
  *   - a result is said in full only in private: any other audience lowers a `say` to `card`;
- *   - a third-party line is said only with its sender named by code, else `card`;
+ *   - a third-party line is said only with its sender, or the owner's calendar, named by code, else `card`;
  *   - an S2 line is never said by a late delivery, at most `card`;
  *   - a `say` whose render is not `free` or `attributed` is `card` (its words are the helper's, not a template's).
  *

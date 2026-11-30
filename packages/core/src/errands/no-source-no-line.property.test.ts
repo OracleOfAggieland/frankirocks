@@ -6,6 +6,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { Class, Sens } from "../schema/primitives";
 import { ERRAND_LINES_MAX, ERRAND_LINE_CHARS, ERRAND_OUTCOMES } from "./limits";
+import { ERRAND_CALENDAR_ATTRIBUTION } from "./lines";
 import { type ErrandRefView, type PlannerOutput, checkErrandResult } from "./result";
 
 const TRUST: readonly Class[] = ["U", "C", "O", "T", "M"];
@@ -50,7 +51,12 @@ describe("property: no source, no line (brief 049)", () => {
           expect(line.sens).toBe(highest);
           const third = behind.some((b) => b!.cls === "T" || b!.cls === "M");
           expect(line.attribution !== null).toBe(third);
-          if (line.attribution !== null) expect(line.attribution).toMatch(/^From /);
+          if (line.attribution !== null) {
+            // Owner, Nov 30: third-party mail is attributed to its sender; an invitation alone, to the calendar.
+            const thirdMail = behind.some((b) => (b!.cls === "T" || b!.cls === "M") && b!.source.kind === "mail");
+            if (thirdMail) expect(line.attribution).toMatch(/^From /);
+            else expect(line.attribution).toBe(ERRAND_CALENDAR_ATTRIBUTION);
+          }
         }
       }),
       { numRuns: 1000 },

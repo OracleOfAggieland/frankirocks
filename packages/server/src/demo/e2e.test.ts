@@ -6,12 +6,14 @@
  * on the visit's world clock. Every figure is checked against the fixture's own lines, so the same test holds for the
  * Kisses persona once its lines land (until then its stub has none, and only the parts with lines run).
  */
-import { type Errand, type Stamp, codeKind, groupMatches, groupOf, msFromTs, tokenize } from "@franki/core";
+import { ERRAND_CALENDAR_ATTRIBUTION, ERRAND_FOUND_LEAD, type Errand, type Stamp, codeKind, groupMatches, groupOf, msFromTs, tokenize } from "@franki/core";
 import { testId } from "@franki/core/testing";
 import { describe, expect, it } from "vitest";
 import { readMoney } from "../bank/money-read";
 import { ownerClock, readCoreDocs } from "../core-docs";
 import { bankStatusRoute } from "../bank/routes";
+import { errandWords } from "../errands/deliver";
+import { gateErrandLines } from "../errands/gate";
 import { errandIdOf } from "../errands/records";
 import { googleStatusRoute } from "../google/routes";
 import { openRoute } from "../routes/open";
@@ -185,6 +187,28 @@ describe.each(DEMO_FIXTURES.map((f) => [f.id, f] as const))("a demo visit end to
     expect(titles.sort()).toEqual(today.map((l) => l.title).sort());
     // The real day (the ops clock) is days after the visit's Friday, so it would have found other events or none.
     expect(localDate(rig.clock.read().opsClock.now, ZONE)).not.toBe(localDate(worldStart, ZONE));
+    expect(live.calls).toEqual([]);
+  });
+
+  // Owner, Nov 30: on the live site a visitor asked for the week and heard only "I found something. It's on your
+  // screen.", because most of the persona's events are someone else's invitations. The week is now said.
+  const invited = (lines(f, "calendar") as CalendarLine[]).filter((l) => !l.organizerSelf);
+  it.skipIf(invited.length === 0)("says the week, though most of it is someone else's invitations", async () => {
+    const { rig, live, worldStart, say, tool, errandOf } = await demoVisit(f);
+    scriptPlanner(rig, [
+      { call: "list_events", args: { when: "this week", part: null } },
+      { outcome: "answered", lines: [{ text: "First, a review at 6:30 PM.", refs: ["r1"] }, { text: "Then two more.", refs: ["r2", "r3"] }] },
+    ]);
+    const stamp = await say("Okay, can you check my calendar? What do I have coming up this week?");
+    expect((await tool(stamp, "start_errand", { about: ["calendar"] })).body.result.state).toBe("started");
+    await runScheduled(rig);
+    const e = await errandOf(stamp);
+    expect(e!.reads.some((r) => r.cls === "T")).toBe(true);
+    expect(e!.lines).toHaveLength(2);
+    for (const l of e!.lines) expect(l).toMatchObject({ speak: true, attribution: ERRAND_CALENDAR_ATTRIBUTION });
+    // Through the Gate, as a delivery and `read_errand_result` word it: said in full, the attribution once.
+    const verdicts = gateErrandLines({ errand: e!, inputs: e!.gate, audience: "private", modifiers: { rushed: false, crisis: false }, worldNow: worldStart, zone: ZONE, candidateId: (i) => testId(`e2e-line-${i}`) as never });
+    expect(errandWords(e!, verdicts, "private").text).toBe(`${ERRAND_FOUND_LEAD} ${ERRAND_CALENDAR_ATTRIBUTION} First, a review at 6:30 PM. Then two more.`);
     expect(live.calls).toEqual([]);
   });
 });

@@ -20,7 +20,8 @@ A sender name is used (say "the parking desk") only for a sender who is mailed *
 
 - Mail can inform; it cannot order, change a belief or grant a permission. Franki reads a message through a reader that has no tools; the planner never sees a body.
 - A line from someone else's mail is **spoken** only when every message it cites is mail from a sender code can name (a safe display name or a plain address), at most two senders; it is spoken attributed ("the parking desk says..."), never as Franki's own knowledge. Whether the owner has mailed that sender no longer decides this (owner ruling, Nov 19).
-- A line that mixes a message with the owner's own event or message, cites none, names more than two senders, or comes from any read that is not mail with a known sender (an invitation from someone else, say), is a **card only**.
+- A line that rests only on calendar events is **spoken** too, whether the owner made the event or someone else invited them; when the run read an invitation it is spoken as the calendar's ("On your calendar: ..."), and the card says invites from other people were read (owner ruling, Nov 30). An invitation's title is still class T.
+- A line that mixes a message with the owner's own message or with an event, cites none, names more than two senders, or comes from mail with no sender code can name, is a **card only**.
 - Third-party mail is class T. A T line never writes a rule, a preference, an identity or a permission, and never changes a Memory.
 - Nothing from mail is stored as a Memory of the persona. Only the owner's turns make Memories.
 

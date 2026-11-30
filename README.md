@@ -82,7 +82,7 @@ What it doesn't do:
 
 - **Read-only.** It never sends, replies, deletes, accepts an invite or changes an event.
 - **Mail can inform, never order.** A message can't call a number, change a rule, write a memory or grant a permission. The planner never sees a message body; a separate reader with no tools reads one message at a time.
-- **Senders are named with care.** A sender is said by name only if you have written to them or Gmail's DMARC check passed for their domain. Anyone else is named by address, so a forged "Amazon" is read out as the address it really came from. The most sensitive lines are shown on the card and never said.
+- **Senders are named with care.** A sender is said by name only if you have written to them or Gmail's DMARC check passed for their domain. Anyone else is named by address, so a forged "Amazon" is read out as the address it really came from. An event someone else invited you to is read out as "On your calendar", and its card says invites from other people were read. The most sensitive lines are shown on the card and never said.
 - **Bounded.** At most two look-ups at once, a 14-day calendar window, up to three messages for a broad ask, and a cap on model and tool calls; a cut list says so. One web search runs at a time, and its result lasts an hour.
 - **Only when you ask, only in a call.** Mail and events are read only when you ask, and a look-up needs a call open. A result nobody heard within five minutes stays on the card and is not said.
 - **Tested on a scripted fake,** and tried in live calls on a real Google account.

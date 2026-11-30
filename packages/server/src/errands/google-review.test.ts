@@ -2,7 +2,7 @@
  * Brief 049 part C, review fixes (Nov 14): each finding's test, written to fail on the code the reviewers read. All
  * on fakes: FakeOpenAI, FakeGoogle, the fake clock.
  */
-import { type Connector, type CoreState, localMinuteAt, ERRAND_SILENCE_MS, ERRAND_HELD_LINE, ERRAND_ON_SCREEN_LINE, ERRAND_UNMAILED_MARKER, type Errand, errandFailedLine, errandNoticeLine, errandNothingLine, type ErrandRead, type Evidence } from "@franki/core";
+import { type Connector, type CoreState, localMinuteAt, ERRAND_SILENCE_MS, ERRAND_CALENDAR_ATTRIBUTION, ERRAND_FOUND_LEAD, ERRAND_HELD_LINE, ERRAND_ON_SCREEN_LINE, ERRAND_UNMAILED_MARKER, type Errand, errandFailedLine, errandNoticeLine, errandNothingLine, type ErrandRead, type Evidence } from "@franki/core";
 import { errandCard } from "./card";
 import { errandResultCard, errandWords } from "./deliver";
 import { GoogleCallError } from "../google/port";
@@ -265,6 +265,34 @@ describe("T9, E6: 'It's on your screen' only when the card shows something to th
   });
   it("in private the same line shows, so 'on your screen' is true", () => {
     expect(errandWords(e, [v], "private").text).toBe(ERRAND_ON_SCREEN_LINE);
+  });
+});
+
+/**
+ * Owner, Nov 30: a demo visitor asked for the week and heard "I found something. It's on your screen.", because six
+ * of the eight events were someone else's invitations. A calendar result is now said, as the calendar's.
+ */
+describe("Nov 30: a calendar result that rests on invitations is said, once attributed to the calendar", () => {
+  const cal = (text: string, refs: string[]) => ({ text, refs, cls: "T" as const, sens: "S1" as const, attribution: ERRAND_CALENDAR_ATTRIBUTION, speak: true });
+  const lines = [cal("Mon: Budget review, 6:30 PM.", ["r1"]), cal("Thu: Rehearsal, 6:15 PM.", ["r2"])];
+  const said = lines.map((line, index) => ({ index, line, candidateId: "c" as never, result: {} as never, shown: "say" as const }));
+  const invite = (ref: string): ErrandRead => ({ ref, evidenceId: `e-${ref}` as never, rev: 1, cls: "T", sens: "S1", shown: true, sender: null, source: { kind: "event", title: "Budget review", startsAt: "2026-11-14T15:00:00.000Z", allDay: false } });
+  const e = { outcome: "answered", about: ["calendar"], notice: null, lines, reads: [invite("r1"), invite("r2")] } as unknown as Errand;
+
+  it("says the attribution once, before the first line", () => {
+    expect(errandWords(e, said, "private").text).toBe(`${ERRAND_FOUND_LEAD} ${ERRAND_CALENDAR_ATTRIBUTION} Mon: Budget review, 6:30 PM. Thu: Rehearsal, 6:15 PM.`);
+  });
+  it("a sender's attribution is still said on every line it covers", () => {
+    const from = "From Dana Park, yesterday:";
+    const mail = said.map((v) => ({ ...v, line: { ...v.line, attribution: from } }));
+    expect(errandWords({ ...e, about: ["mail"] } as Errand, mail, "private").text).toBe(`${ERRAND_FOUND_LEAD} ${from} Mon: Budget review, 6:30 PM. ${from} Thu: Rehearsal, 6:15 PM.`);
+  });
+  it("the calendar's card doesn't repeat the attribution, and still says invites from other people were read", () => {
+    const card = errandCard(e, said, { id: "card" as never, zone: "America/Chicago", audience: "private" })!;
+    expect(card.title).toBe("From your calendar");
+    expect(card.lines.slice(0, 3)).toEqual(["Mon: Budget review, 6:30 PM.", "Thu: Rehearsal, 6:15 PM.", ERRAND_UNMAILED_MARKER]);
+    const both = errandCard({ ...e, about: ["mail", "calendar"] } as Errand, said, { id: "card" as never, zone: "America/Chicago", audience: "private" })!;
+    expect(both.lines[0]).toBe(`${ERRAND_CALENDAR_ATTRIBUTION} Mon: Budget review, 6:30 PM.`);
   });
 });
 

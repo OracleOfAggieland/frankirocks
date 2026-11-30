@@ -7,16 +7,22 @@
  *   - a line's sensitivity is the highest over every shown read of the run (and its own refs);
  *   - a line's text is cleaned (`cleanErrandText`, review fix V3); a line empty after cleaning is dropped; a ref the
  *     planner was never shown is dropped from its line, and a line left with none is dropped;
- *   - if any shown read is class T or M and is not mail with a known sender (an invitation from someone else, say),
+ *   - if any shown read is class T or M and is neither mail with a known sender nor an event on the owner's calendar,
  *     every line is card only;
- *   - otherwise, if the run has shown T or M reads (all mail), a line may be spoken only if EVERY ref it cites is
- *     such a read (review fix E9: a line that mixes one with an own event or own message, or cites none, is card
- *     only), attributed by code to every sender it cites, at most `ERRAND_ATTRIBUTED_SENDERS_MAX` (more: card only);
- *   - owner ruling, Nov 19 (lane mail-limits): that holds whether or not the owner has mailed the sender. A sender is
- *     named by the display name the agent kept (it keeps one only for a sender the owner mailed or whose domain
- *     passed DMARC), else by address; a sender with neither a safe name nor a plain address can't be named, so its
- *     line is card only;
- *   - only a run with no shown T or M read speaks its lines, as `O`.
+ *   - otherwise, if the run has shown T or M reads, a line may be spoken in one of two ways, each attributed by code:
+ *       * mail: EVERY ref it cites is someone else's mail with a known sender (review fix E9: a line that mixes one
+ *         with an own message or an event, or cites none, is card only), attributed to every sender it cites, at
+ *         most `ERRAND_ATTRIBUTED_SENDERS_MAX` (more: card only);
+ *       * calendar (owner, Nov 30: a calendar answer was card only whenever one event of the week was someone else's
+ *         invitation, which is most weeks): EVERY ref it cites is an event, the owner's own or an invitation,
+ *         attributed to the calendar (`ERRAND_CALENDAR_ATTRIBUTION`). It must cite an invitation, or every third-party
+ *         read the run was shown must be an invitation, so whatever third-party text the line may carry is calendar
+ *         text. A line that mixes an event with mail stays card only;
+ *   - owner ruling, Nov 19 (lane mail-limits): the mail way holds whether or not the owner has mailed the sender. A
+ *     sender is named by the display name the agent kept (it keeps one only for a sender the owner mailed or whose
+ *     domain passed DMARC), else by address; a sender with neither a safe name nor a plain address can't be named, so
+ *     its line is card only;
+ *   - only a run with no shown T or M read speaks its lines as `O`, with no attribution.
  * With `opaque` (a read that could not be registered), every line is card only.
  * Never: reads a clock, a store or a model.
  */
@@ -26,6 +32,7 @@ import { SAFE_NAME_FALLBACK, safeName } from "../safe-name";
 import { civilDay } from "../time";
 import { cleanErrandText } from "./clean";
 import { ERRAND_LINE_CHARS } from "./limits";
+import { ERRAND_CALENDAR_ATTRIBUTION } from "./lines";
 import type { CheckedLine, ErrandRefView } from "./result";
 
 /** At most this many senders are named in one spoken line's attribution; a line that cites more is card only. */
@@ -44,10 +51,17 @@ interface Effective {
 }
 
 /**
- * A read of someone else's mail with a known sender: the only third-party text that may be spoken. Owner ruling,
- * Nov 19: the sender need not be one the owner has mailed.
+ * A read of someone else's mail with a known sender: third-party text that may be spoken, named by its sender. Owner
+ * ruling, Nov 19: the sender need not be one the owner has mailed.
  */
-const sayableThird = (r: Effective): boolean => third(r.cls) && r.read.source.kind === "mail" && r.read.sender !== null;
+const sayableMail = (r: Effective): boolean => third(r.cls) && r.read.source.kind === "mail" && r.read.sender !== null;
+/** An event on the owner's calendar: the owner's own, or someone else's invitation. */
+const onCalendar = (r: Effective): boolean => r.read.source.kind === "event";
+/**
+ * Third-party text that may be spoken: mail with a known sender, or (owner, Nov 30) an invitation on the owner's
+ * calendar, attributed to the calendar.
+ */
+const sayableThird = (r: Effective): boolean => sayableMail(r) || (third(r.cls) && onCalendar(r));
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -95,11 +109,12 @@ const nameable = (r: ErrandRead): boolean => nameOf(r) !== SAFE_NAME_FALLBACK;
 
 /**
  * Code's attribution for the third-party reads a line cites: "From Dana Park, Tuesday:", "From Dana Park and Pat Lee,
- * today:", "From Dana Park (Tuesday) and Pat Lee (today):"; past two senders, "…and others:". Null with none.
+ * today:", "From Dana Park (Tuesday) and Pat Lee (today):"; past two senders, "…and others:". Invitations alone are
+ * attributed to the owner's calendar. Null with none.
  */
 export function errandAttributionFor(reads: readonly ErrandRead[], nowMs: number, zone: string): string | null {
   const mail = reads.filter((r) => r.source.kind === "mail");
-  if (mail.length === 0) return reads.length === 0 ? null : "From someone else's invitation:";
+  if (mail.length === 0) return reads.length === 0 ? null : ERRAND_CALENDAR_ATTRIBUTION;
   const bySender = new Map<string, ErrandRead>();
   for (const r of mail) if (!bySender.has(keyOf(r))) bySender.set(keyOf(r), r);
   const senders = [...bySender.values()];
@@ -129,6 +144,8 @@ export function taintErrandLines(lines: readonly CheckedLine[], reads: readonly 
   // `opaque`: a tool read something it could not register, so the planner may have seen text nobody knows.
   const untrusted = opaque || shown.some((e) => third(e.cls) && !sayableThird(e));
   const hasThird = shown.some((e) => third(e.cls));
+  // Every third-party read the planner was shown is an invitation on the owner's calendar.
+  const thirdAllCalendar = shown.every((e) => !third(e.cls) || onCalendar(e));
 
   const out: ErrandLine[] = [];
   for (const l of lines) {
@@ -138,13 +155,22 @@ export function taintErrandLines(lines: readonly CheckedLine[], reads: readonly 
     const refs = cited.map((e) => e.read.ref);
     const sens = cited.reduce<Sens>((a, e) => higherSens(a, e.sens), higherSens(l.sens, runSens));
     const citedThird = cited.filter((e) => third(e.cls));
-    const attribution = errandAttributionFor(citedThird.map((e) => e.read), at.nowMs, at.zone);
     if (untrusted || hasThird) {
-      // Card only, unless every shown third-party read is mail with a known sender and this line cites one to
-      // name, with at most two senders.
-      const senders = new Set(citedThird.map((e) => keyOf(e.read)));
-      // Review fix E9: every ref the line cites must be someone's mail; a mix is card only.
-      const speak = !untrusted && citedThird.length > 0 && cited.every(sayableThird) && citedThird.every((e) => nameable(e.read)) && senders.size <= ERRAND_ATTRIBUTED_SENDERS_MAX;
+      // Card only, unless every shown third-party read may be spoken and this line is one of two kinds.
+      let speak: boolean;
+      let attribution: string | null;
+      if (cited.every(onCalendar)) {
+        // Owner, Nov 30: a line resting only on the owner's calendar, said as the calendar's. It cites an invitation,
+        // or every third-party read of the run is one (so any third-party text it carries is calendar text).
+        speak = !untrusted && (citedThird.length > 0 || thirdAllCalendar);
+        attribution = speak || citedThird.length > 0 ? ERRAND_CALENDAR_ATTRIBUTION : null;
+      } else {
+        // Review fix E9: every ref the line cites must be someone's mail, with at most two senders to name; a mix
+        // (with an own message, or with an event) is card only.
+        const senders = new Set(citedThird.map((e) => keyOf(e.read)));
+        speak = !untrusted && citedThird.length > 0 && cited.every(sayableMail) && citedThird.every((e) => nameable(e.read)) && senders.size <= ERRAND_ATTRIBUTED_SENDERS_MAX;
+        attribution = errandAttributionFor(citedThird.map((e) => e.read), at.nowMs, at.zone);
+      }
       out.push({ text, refs, cls: lowerTrust(cited.reduce<Class>((a, e) => lowerTrust(a, e.cls), l.cls), runCls), sens, attribution, speak });
       continue;
     }
