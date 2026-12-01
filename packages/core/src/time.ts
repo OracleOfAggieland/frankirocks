@@ -27,3 +27,16 @@ export function civilDay(ms: number, zone: string): CivilDay {
   const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? "";
   return { date: `${get("year")}-${get("month")}-${get("day")}`, weekday: get("weekday") };
 }
+
+const hourFormatters = new Map<string, Intl.DateTimeFormat>();
+
+/** The civil hour (0 to 23) of `ms` in `zone`. Pure: it reads only its arguments. */
+export function civilHour(ms: number, zone: string): number {
+  let f = hourFormatters.get(zone);
+  if (f === undefined) {
+    f = new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "2-digit", hourCycle: "h23" });
+    hourFormatters.set(zone, f);
+  }
+  const hour = Number(f.formatToParts(new Date(ms)).find((p) => p.type === "hour")?.value ?? "0");
+  return Number.isFinite(hour) ? hour % 24 : 0;
+}

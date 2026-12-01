@@ -20,6 +20,8 @@ export * from "./spoken";
 export * from "./head";
 // Brief 052: the owner's own name, and the Head's filter it shares.
 export * from "./owner-name";
+// The opening greeting: what it may ask after, and its note's words.
+export * from "./opening";
 export * from "./admission";
 export * from "./schema/json-schema";
 export * from "./extract";

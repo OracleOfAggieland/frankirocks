@@ -74,3 +74,16 @@ export function quoteSafe(text: string): string {
 
 /** The instructions that make the model say exactly one line. */
 export const sayExactly = (text: string): string => `Say exactly this and nothing else: "${quoteSafe(text)}"`;
+
+/**
+ * The opening greeting's task (owner, Nov 30: "make Franki talk first when turned on… something natural but also useful
+ * based on what he knows about the user"). Not a Fixed_Line: the model words the hello. It follows the Head and comes
+ * before the one note code wrote (`openingNoteText`), which says the owner's part of the day and at most two things
+ * they told Franki. The Head's "do not raise background" still holds for everything the note doesn't list.
+ */
+export const OPENING_INSTRUCTION = [
+  "The owner just turned you on and hasn't said anything yet, so you speak first.",
+  "Greet them in one short sentence, the way a friend would: use their name if you know it, and fit the time of day in the note.",
+  "Then add one more short sentence. If the note lists things the owner told you, pick the one that fits best and ask how it's going or whether you can help with it. If it lists nothing, ask what they'd like help with.",
+  "For this greeting you may bring up that one listed thing and nothing else you know about them. Don't say you checked or looked anything up, don't list what you can do, and stop after your question.",
+].join(" ");

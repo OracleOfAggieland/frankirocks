@@ -34,7 +34,7 @@ import { raceLimit } from "../clock/timers";
 import { ensureCoreDocs, ownerClock, readCoreDocs } from "../core-docs";
 import { isDemoVisit } from "../demo/visit";
 import { currentStamp, issueDeck } from "../deck";
-import { buildHead } from "../head-build";
+import { buildOpenHead } from "../head-build";
 import { applyProposals } from "../onturn/proposals";
 import { completeRequest } from "../ledger/request";
 import { DECK_TTL_MS, afterClosed, beginCloseInTx, finishCloseInTx, newSession, stateAck } from "../sessions";
@@ -58,6 +58,9 @@ import { openingProactive } from "./delivery-wire";
 import { ackRule, ackTurnId, dueAcks, outsideTx, readAckCandidates, takeDueAck } from "../forget/ack";
 // Brief 052: the first meeting's line.
 import { closeMeet, meetLineOf, meetOffer, meetRule, meetSessionsToRead, meetTurnId, readMeetRows, readMeetSessions, recordMeetSaid } from "../meet";
+// The opening greeting (owner, Nov 30): Franki speaks first when turned on.
+import { PERMIT_TTL_MS } from "@franki/core";
+import { mayGreet, openingNote, openingRule, openingTurnId, resumesCall, speakFirstOn } from "../opening";
 
 /**
  * Server time for one open, from runRoute's first line to the answer. The browser gives the whole request 5 s
@@ -167,7 +170,7 @@ async function openInMutation(ctx: RouteContext, req: OpenReq, times: OpenTimes)
     // Head, and the first meeting is never offered.
     const demo = ctx.anonymous !== undefined ? ctx.anonymous : await readSnapshot(deps.store, uid, (reader) => isDemoVisit({ uid, env: deps.env, hasher: deps.hasher }, reader));
     const sessionId = deps.hasher.id(idParts.session(uid, req.requestId));
-    const { response, prior, stamp, session, narrow } = await deps.store.transaction(uid, async (tx) => {
+    const { response, prior, stamp, session, narrow, greeting } = await deps.store.transaction(uid, async (tx) => {
       // The request entry is read with the core documents, in the same round trip: `completeRequest` reads it again
       // at the end, which the transaction answers from what it already read (the tail reserve's count, below).
       // Brief 048 ruling 7: the pending acknowledgments are read in the same round trip, outside the transaction (`outsideTx`).
@@ -177,7 +180,7 @@ async function openInMutation(ctx: RouteContext, req: OpenReq, times: OpenTimes)
       if (core.epoch.data.barrier !== null) {
         const blocked: OpenRes = { sessionId, generation: 0, deck: null, state: "blocked", ack: null, proactive: null, audience: null };
         await completeRequest(tx, key, blocked, ops);
-        return { response: blocked, prior: null, stamp: null, session: null, narrow: false };
+        return { response: blocked, prior: null, stamp: null, session: null, narrow: false, greeting: false };
       }
 
       checkOpenVisit(core.state.data, req.visitId); // Brief 030 P1-8: a named visit opens only on its clone.
@@ -193,7 +196,7 @@ async function openInMutation(ctx: RouteContext, req: OpenReq, times: OpenTimes)
       // Brief 048: whether each acknowledgment was already said is read beside the Sessions, in the same round trip.
       const [candidates, due] = await Promise.all([inheritCandidates(tx, uid, { named: req.previousSessionId, active: core.epoch.data.activeSessionId, sessionId }), dueAcks(tx, uid, ackCandidates, deps.hasher)]);
       const inherited = narrowestInherited(candidates, ops, companyModeOn(deps.env));
-      const compiled = await readSnapshot(deps.store, uid, (reader) => buildHead(reader, uid, { epoch: core.epoch.data, rules }, pair, 1, inherited?.audience, demo));
+      const { compiled, openers } = await readSnapshot(deps.store, uid, (reader) => buildOpenHead(reader, uid, { epoch: core.epoch.data, rules }, pair, 1, inherited?.audience, demo));
       if (!compiled.ok) throw configError(500, "head fixed sections exceed the token cap");
       const head = compiled.head;
       const now = tsFromMs(ops);
@@ -205,6 +208,10 @@ async function openInMutation(ctx: RouteContext, req: OpenReq, times: OpenTimes)
       const meetCalls = await readMeetSessions(tx, uid, meetSessionsToRead(meetRows, meetAsk));
 
       const priorId = core.epoch.data.activeSessionId;
+      // The opening greeting: whether this open takes over a call that was just in use (a reconnect), read before the
+      // close below changes the Session. The transaction already read this Session (`inheritCandidates`).
+      const priorDoc = priorId !== null && priorId !== sessionId ? await tx.get<Session>(paths.session(uid, priorId)) : null;
+      const resumed = resumesCall(priorDoc?.data ?? null, ops);
       const prior = priorId !== null && priorId !== sessionId ? await beginCloseInTx(tx, uid, priorId, ops, core.epoch) : null;
 
       const bundle: CoreBundle = {
@@ -283,12 +290,31 @@ async function openInMutation(ctx: RouteContext, req: OpenReq, times: OpenTimes)
           recordMeetSaid(tx, uid, offer, { ...rowCtx, sessionId: sessionId as ID, turnId, permitId: admitted.permit.permitId }, deps.hasher);
         }
       }
+      // The opening greeting (owner, Nov 30: "make Franki talk first when turned on"): after every line above had its
+      // turn, a call's open that is private with nothing inherited, no crisis or hold, and not a reconnect, carries a
+      // hello the model words from one S0 note code wrote (`server/opening.ts`). Delivery's opening Moment, chosen
+      // after commit, replaces it when one is due.
+      let greeting = false;
+      const greets = speakFirstOn(deps.env) && mayGreet({ surface, acked: ack !== null, inherited: inherited !== null, audience: created.audience, crisis: created.modifiers.crisis !== null, held: holdCarried(state, pair.worldClock.now), resumed });
+      if (proactive === null && greets) {
+        const turnId = openingTurnId(deps.hasher, sessionId);
+        const note = openingNote({ hasher: deps.hasher, sessionId, openers, worldNow: pair.worldClock.now, zone: pair.worldClock.zone, expiresAt: tsFromMs(ops + PERMIT_TTL_MS) });
+        const admitted = admitRule(
+          tx,
+          { uid, requestId: req.requestId, requestEntryId: key.keyHash, turnRef: turnRef(turnId, sessionId, 1), core: rowCtx.core, opsNow: ops, stamp: { ...stamp, turnId }, head, notes: [note], turns: [], audioIds: [], toolOutput: null, rule: openingRule },
+          deps,
+        );
+        if (admitted.kind === "permit" && admitted.notes.length === 1) {
+          proactive = { turnId, permit: admitted.permit, whisper: admitted.notes[0]!, cards: [] };
+          greeting = true;
+        }
+      }
       // Ruling 6: knowing a name closes the meeting, so a later forget of the name never brings the question back.
       // Review F2: any name the owner gave, promotable or not.
       if (compiled.ownerNamed) closeMeet(tx, uid, meetRows, rowCtx, deps.hasher);
       const opened: OpenRes = { sessionId, generation: 1, deck: issueDeck(stamp, head, ops), state: "connecting", ack: stateAck(stamp, ops), proactive, audience: created.audience };
       await completeRequest(tx, key, opened, ops);
-      return { response: opened, prior: prior === null ? null : { id: priorId!, ...prior }, stamp, session: created, narrow: inherited !== null };
+      return { response: opened, prior: prior === null ? null : { id: priorId!, ...prior }, stamp, session: created, narrow: inherited !== null, greeting };
     });
     times.lap("txMs");
     // Brief 048 ruling 6: an open that met a barrier gives the forget behind it one pass, so the client's retry finds it cleared.
@@ -311,11 +337,13 @@ async function openInMutation(ctx: RouteContext, req: OpenReq, times: OpenTimes)
     // Brief 030 part A: delivery's opening line, gated inside `chooseNow`, only where no swap line was spoken.
     // Brief 045 (finding 4): an open that inherited a narrowed audience says the swap line or nothing.
     // Brief 045, finding 3: no Deck, no line (its Permit binds the Deck's Head and safe turns).
-    if (stamp === null || response.state !== "connecting" || response.proactive !== null || narrow || response.deck === null) return response;
+    // The opening greeting is the one line delivery may replace: a Moment due now was worded by code from what Franki
+    // knows, so it opens the call and the greeting's Permit goes unused. With nothing due, the greeting stays.
+    if (stamp === null || response.state !== "connecting" || (response.proactive !== null && !greeting) || narrow || response.deck === null) return response;
     // The budget is the contract; the line is optional: delivery gets what is left of it, as one deadline.
     const proactive = await openingProactive(ctx, stamp, OPEN_BUDGET_MS - times.elapsed(), session ?? undefined, response.deck);
     times.lap("deliveryMs");
-    return { ...response, proactive };
+    return proactive === null ? response : { ...response, proactive };
   });
 }
 

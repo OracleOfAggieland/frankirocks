@@ -6,6 +6,7 @@ import type { StorePort } from "../store/port";
 import { commitUserTurnForTest, insertMemoryForTest } from "../testing/extract-fixtures";
 import { type TestRig, callRoute, testRig } from "../testing/fakes";
 import { meetAlreadyHappened, meetRowIds } from "../testing/meet";
+import { NO_GREETING_ENV } from "../testing/opening";
 import { asrTurn, openTestSession, typedTurn } from "../testing/session-fixtures";
 import { debugMemoryRoute } from "./debug-memory";
 import { turnRoute } from "./turn";
@@ -52,7 +53,8 @@ describe("GET /api/debug/memory", () => {
   });
 
   it("lists Turns in seq order and admission entries with issuer seam and the Permit kind from the request entry", async () => {
-    const rig = testRig();
+    // The opening greeting is off: this test lists every decision, and the open's own is not its subject.
+    const rig = testRig(NO_GREETING_ENV);
     // Brief 052: the first meeting is over, so the open says no meet line and writes no meet rows here.
     await meetAlreadyHappened(rig.store, UID, rig.deps.hasher);
     const s = await openTestSession(rig);
@@ -109,7 +111,8 @@ describe("GET /api/debug/memory", () => {
   });
 
   it("a hold has no Permit kind", async () => {
-    const rig = testRig();
+    // The opening greeting is off: this test lists every decision, and the open's own is not its subject.
+    const rig = testRig(NO_GREETING_ENV);
     // Brief 052: the first meeting is over, so the open says no meet line and writes no meet rows here.
     await meetAlreadyHappened(rig.store, UID, rig.deps.hasher);
     const s = await openTestSession(rig);

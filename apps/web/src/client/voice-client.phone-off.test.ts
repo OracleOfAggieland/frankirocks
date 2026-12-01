@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 import { fail, ok } from "../../../../packages/server/src/openai/fake";
 import { T0_MS, type TestRig, settle, testRig } from "../../../../packages/server/src/testing/fakes";
 import { meetAlreadyHappened } from "../../../../packages/server/src/testing/meet";
+import { NO_GREETING_ENV } from "../../../../packages/server/src/testing/opening";
 import { type FetchLike, createApiClient } from "./api";
 import { createBrowserClock } from "./clock";
 import { type AudioLike, type ChannelLike, type PeerLike, type StreamLike, type TimerApi, type TrackLike, VoiceClient } from "./voice-client";
@@ -126,7 +127,8 @@ function virtualTimers(rig: TestRig): TimerApi & { advance(ms: number): Promise<
 
 /** Connects one call and lets the first state poll answer; returns each `session.update`'s tool names and Head. */
 async function toolLists(phoneOff: boolean | undefined): Promise<{ lists: string[][]; instructions: string[] }> {
-  const rig = testRig();
+  // The opening greeting is off, so the call opens to LISTENING with nothing to say first.
+  const rig = testRig(NO_GREETING_ENV);
   await meetAlreadyHappened(rig.store, UID, rig.deps.hasher);
   rig.openai.respond("responses.create", () => fail(new Error("no model here")));
   rig.openai.script("realtime.calls.create", ok({ answerSdp: "v=0 answer", location: "/v1/realtime/calls/rtc_test1" }));

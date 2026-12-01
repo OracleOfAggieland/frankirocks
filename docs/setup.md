@@ -103,6 +103,10 @@ Known gaps: no real Google call has been tested; everything runs against a scrip
 
 Company mode is off unless `FRANKI_COMPANY_MODE` is `on` (brief 053). While it is off, a walk-in or a "keep that between us" never ends the call, and an account an earlier company hit narrowed opens private. Nothing sets the variable, on App Hosting or locally. The tests turn it on in `packages/server/src/testing/fakes.ts`.
 
+## The opening greeting (on)
+
+On a call's open Franki speaks first (`packages/server/src/opening.ts`). The voice model words a short hello from the Head and one note that code writes: the owner's weekday and part of day, and at most two things the owner told Franki about themselves (a goal, a plan, a habit, a plain fact; never anything sensitive, never anything about another person). It is on unless `FRANKI_SPEAK_FIRST` is `off`, and nothing sets the variable. A forget's acknowledgment, the swap line, the first meeting's line and a Moment due at the open all go first. There is no greeting on a typed open, on a reconnect within two minutes of the last turn, or while a crisis or a hold stands. Tests that are about something else an open says turn it off with `NO_GREETING_ENV` in `packages/server/src/testing/opening.ts`.
+
 ## Deploy
 
 Set each runtime secret listed in `apps/web/apphosting.yaml` in Secret Manager and grant the `franki-web` backend access. For example:

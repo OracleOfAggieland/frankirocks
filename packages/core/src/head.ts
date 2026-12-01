@@ -13,6 +13,7 @@ import { HEAD_SECTIONS, type Au, type Head, type Ref, type Value } from "./schem
 import type { CoreRules, Memory } from "./schema/records";
 import { renderedMemory } from "./memory-text";
 import { type OwnerName, headAdmits, isSelfNameRow, ownerName, ownerNamed, restsOnlyOnFixture } from "./owner-name";
+import { type OpenerLine, openerPool, openerTier } from "./opening";
 import { civilDay } from "./time";
 import { renameIndex, renameLine } from "./writes/renames";
 import { fromPaste, pasteQuestion } from "./writes/paste";
@@ -152,10 +153,17 @@ function sectionOf(m: Memory, deceased: ReadonlySet<string> = new Set()): "peopl
 
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
-export function compileHead(input: HeadInput): HeadResult {
-  const { clock, rules } = input;
-  const cap = Math.min(input.tokenCap ?? HEAD_TOKEN_CAP, HEAD_TOKEN_CAP);
+/** What both the compile and the opening greeting read: the audience, the owner's name, and the lines that passed. */
+interface Admitted {
+  audience: Au;
+  name: OwnerName | null;
+  named: boolean;
+  deceased: ReadonlySet<string>;
+  /** Eligible, spoken-grade lines the audience admits, in the Head's fixed order, the promoted name's own row left out. */
+  passing: { section: "people" | "apply" | "know"; m: HeadMemory }[];
+}
 
+function admitted(input: HeadInput): Admitted {
   // The deceased join (G15): read from every current, eligible life row, S2 included, since the death's own words
   // are S2 and never render.
   const deceased = new Set<string>();
@@ -195,6 +203,37 @@ export function compileHead(input: HeadInput): HeadResult {
       cmp(a.m.memory.key, b.m.memory.key) ||
       cmp(a.m.id, b.m.id),
   );
+  return { audience, name, named, deceased, passing };
+}
+
+/**
+ * The lines the opening greeting may ask after (`core/opening.ts`), in `openerPool`'s order: lines that passed the
+ * Head's own filter for this input, told by the owner about themselves at S0, worded as the Head words them. Never a
+ * line naming someone who died (G15: such a line stays out of every proactive use), and none outside a private
+ * audience. Not part of the Head, and not stored.
+ */
+export function headOpeners(input: HeadInput): OpenerLine[] {
+  const { audience, deceased, passing } = admitted(input);
+  if (audience !== "private") return [];
+  const renames = renameIndex(input.memories, passing.map((p) => p.m));
+  const candidates: { line: OpenerLine; tier: number }[] = [];
+  for (const { m } of passing) {
+    const tier = (m.memory.entityIds ?? []).some((e) => deceased.has(e)) ? null : openerTier(m.memory);
+    if (tier === null) continue;
+    const renamed = renameLine(memoryLine(m.memory), m.memory, renames);
+    if (renamed === null) continue;
+    candidates.push({
+      tier,
+      line: { id: m.id, rev: m.memory.rev, text: renamed.text.replace(/^- /u, ""), rootKeys: [...m.memory.rootKeys], dependsOn: [...m.memory.dependsOn], predicate: m.memory.predicate, assertedAt: m.memory.assertedAt },
+    });
+  }
+  return openerPool(candidates);
+}
+
+export function compileHead(input: HeadInput): HeadResult {
+  const { clock, rules } = input;
+  const cap = Math.min(input.tokenCap ?? HEAD_TOKEN_CAP, HEAD_TOKEN_CAP);
+  const { audience, name, named, passing } = admitted(input);
 
   const sections: Record<HeadSection, HeadLine[]> = {
     persona: PERSONA_TEXT.split("\n").map((text) => ({ section: "persona", text, ref: null })),

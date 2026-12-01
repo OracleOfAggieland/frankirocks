@@ -14,9 +14,11 @@ import {
   type HeadResult,
   type ID,
   type Memory,
+  type OpenerLine,
   type Row,
   type Snapshot,
   compileHead,
+  headOpeners,
   parseDep,
   tsFromMs,
 } from "@franki/core";
@@ -145,11 +147,27 @@ export async function buildHead(
    */
   playsOwner?: boolean,
 ): Promise<HeadResult> {
+  return (await buildOpenHead(reader, uid, core, clock, generation, audience, playsOwner)).compiled;
+}
+
+/**
+ * The open's build: the Head, and from the same Memories and Snapshot the lines the opening greeting may ask after
+ * (`headOpeners`; empty outside a private audience). One read for both, so the greeting adds no round trip.
+ */
+export async function buildOpenHead(
+  reader: Reader,
+  uid: string,
+  core: { epoch: CoreEpoch; rules: CoreRules },
+  clock: ClockPair,
+  generation: number,
+  audience?: Au,
+  playsOwner?: boolean,
+): Promise<{ compiled: HeadResult; openers: OpenerLine[] }> {
   const memories = await readAllMemories(reader, uid);
   const snapshot = await snapshotFor(reader, uid, memories, core.epoch, generation);
   // Brief 052 ruling 3 and review F2: the result's `ownerName` and `ownerNamed` pass through; the Snapshot already
   // holds the Evidence they read.
-  return compileHead({
+  const input = {
     memories,
     ec: foregroundEC(uid, core.epoch, clock, generation),
     snapshot,
@@ -157,5 +175,6 @@ export async function buildHead(
     clock,
     ...(audience === undefined ? {} : { audience }),
     ...(playsOwner === true ? { playsOwner: true } : {}),
-  });
+  };
+  return { compiled: compileHead(input), openers: headOpeners(input) };
 }

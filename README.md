@@ -12,7 +12,7 @@ Franki is a Kiroween 2026 entry in the Frankenstein category, and it is built wi
 
 This is a working build, not a mock-up. What runs today:
 
-- **You can call Franki and talk.** The first live call passed all 14 of its checks, end to end. On your first call Franki speaks first, asks what to call you, and uses your name from then on.
+- **You can call Franki and talk.** The first live call passed all 14 of its checks, end to end. On your first call Franki speaks first, asks what to call you, and uses your name from then on. On every call after that he speaks first too: a short hello that fits your time of day and asks after one thing you told him about yourself, such as a goal or a plan. When something is due, such as a pattern he found or a wish before a meeting, that line opens the call instead.
 - **Franki has a body.** A 3D ghost drawn entirely in code listens, thinks with electricity between its neck bolts, speaks, goes translucent on mute, and celebrates your wins.
 - **A judge sits in every call.** Each thing you say is admitted before Franki may answer it, so a "forget that" or a hard moment is never talked over.
 - **Franki remembers, and forgets.** What you say becomes memories that each keep their source, Franki brings up a check-in on his own at a quiet moment, and "forget that" means gone from the next thought.
@@ -61,6 +61,7 @@ As of Nov 24, 2026:
 The parts not yet stitched on, said plainly:
 
 - **A Kiroween Demo visit has had one spoken call so far.** On Nov 30 it opened with the takeout pattern, recalled one of Jeffrey's memories and looked up his calendar week. That week came back on the card without being said; it is said out loud since a fix the same day, which no call has tried yet. Asking about mail or money and saying yes to the offer haven't been tried in a call on a demo visit: those run in tests on scripted model answers. A demo visit can't place a phone call, and it has no account balance to read.
+- **Franki's hello hasn't been heard yet.** The greeting that opens later calls (Nov 30) is checked by tests only: no live call and no real voice model has tried it. If the call takes more than about 10 seconds to connect, he stays quiet and waits for you.
 - **Reminders.** One-shot reminders are planned and tested, but no route offers one yet, and nothing recurs.
 - **Goals.** Franki saves a goal you mention, but nothing acts on it yet.
 - **An approval card before a phone call.** A call dials as soon as you ask, so your own "call this number" is the confirmation, and the call's log row is the audit entry. A forget doesn't end a call already in progress.

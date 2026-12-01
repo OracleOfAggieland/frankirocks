@@ -1,10 +1,11 @@
 // Brief 030 phase two, part A: delivery's choice on the wire, through the Gate inside `chooseNow`.
-import { type CoreEpoch, IDLE_SILENCE_MS, type Moment, PERMIT_TTL_MS } from "@franki/core";
+import { type CoreEpoch, IDLE_SILENCE_MS, type Moment, PERMIT_TTL_MS, isOpeningGreeting } from "@franki/core";
 import { testId } from "@franki/core/testing";
 import { describe, expect, it } from "vitest";
 import { paths } from "../store/paths";
 import { callRoute, patchRecord, testRig } from "../testing/fakes";
 import { meetAlreadyHappened } from "../testing/meet";
+import { NO_GREETING_ENV } from "../testing/opening";
 import { resetAs } from "../testing/seed";
 import { momentsOf, ofKind } from "../time/testing";
 import { openRoute } from "./open";
@@ -21,8 +22,8 @@ const openBody = (n: number | string) => ({
   visitId: testId("visit-v1"),
 });
 
-async function clone() {
-  const rig = testRig();
+async function clone(env?: Record<string, string>) {
+  const rig = testRig(env);
   await resetAs(rig, UID, "v1", "r1", ZONE);
   // Brief 052 (M-1): a sample visit now meets Franki first; this test is about the line after, so the meeting is over.
   await meetAlreadyHappened(rig.store, UID, rig.deps.hasher);
@@ -41,12 +42,24 @@ describe("delivery on open", () => {
     expect(wish.rendered).not.toBeNull();
   });
 
-  it("a replayed open (a lost answer) carries no Proactive: the line is never sent twice from one render", async () => {
+  it("a replayed open (a lost answer) never carries the Moment: the line is never sent twice from one render", async () => {
     const rig = await clone();
+    const first = await callRoute(rig, openRoute, openBody(1));
+    expect(first.body.proactive).toMatchObject({ permit: { kind: "proactive" }, whisper: { kind: "moment" } });
+    const again = await callRoute(rig, openRoute, openBody(1));
+    expect(again.status).toBe(200);
+    expect(again.body.sessionId).toBe(first.body.sessionId);
+    // What the replay does carry is the open's own stored answer: the opening greeting the Moment had replaced.
+    expect(isOpeningGreeting(again.body.proactive)).toBe(true);
+    expect(again.body.proactive.permit.momentIds).toEqual([]);
+    expect(again.body.proactive.whisper.text).not.toBe(first.body.proactive.whisper.text);
+  });
+
+  it("with the greeting off, a replayed open carries no Proactive at all", async () => {
+    const rig = await clone(NO_GREETING_ENV);
     const first = await callRoute(rig, openRoute, openBody(1));
     expect(first.body.proactive).not.toBeNull();
     const again = await callRoute(rig, openRoute, openBody(1));
-    expect(again.status).toBe(200);
     expect(again.body.sessionId).toBe(first.body.sessionId);
     expect(again.body.proactive).toBeNull();
   });
@@ -58,8 +71,8 @@ describe("delivery on open", () => {
     expect(res.body).toMatchObject({ state: "blocked", proactive: null });
   });
 
-  it("an open with nothing due answers proactive: null", async () => {
-    const rig = testRig();
+  it("an open with nothing due, the greeting off, answers proactive: null", async () => {
+    const rig = testRig(NO_GREETING_ENV);
     // Brief 052: past the first meeting, which would otherwise say its line here.
     await meetAlreadyHappened(rig.store, UID, rig.deps.hasher);
     const res = await callRoute(rig, openRoute, { ...openBody(3), visitId: null });

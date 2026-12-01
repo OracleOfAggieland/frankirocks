@@ -7,7 +7,7 @@
  * these tests also check that the browser's payload hash equals the one the Admission_Seam approved.
  * Test-only imports of server test helpers; no browser module imports the Server_Library.
  */
-import { COMPANY_LINE, LATENCY_SAMPLE_MS, LOUD_LEVEL, type Session, type Turn, ackNote, avatarState, callButton, idParts } from "@franki/core";
+import { COMPANY_LINE, LATENCY_SAMPLE_MS, LOUD_LEVEL, OPENING_INSTRUCTION, type Session, type Turn, ackNote, avatarState, callButton, idParts } from "@franki/core";
 import { testId } from "@franki/core/testing";
 import { type RouteSpec, closeRoute, openRoute, receiptRoute, runRoute, sdpRoute, stateRoute, toolRoute, turnRoute } from "@franki/server";
 import { describe, expect, it } from "vitest";
@@ -18,6 +18,7 @@ import { paths } from "../../../../packages/server/src/store/paths";
 import { commitUserTurnForTest, insertMemoryForTest } from "../../../../packages/server/src/testing/extract-fixtures";
 import { T0_MS, type TestRig, runScheduled, settle, testRig } from "../../../../packages/server/src/testing/fakes";
 import { meetAlreadyHappened } from "../../../../packages/server/src/testing/meet";
+import { NO_GREETING_ENV } from "../../../../packages/server/src/testing/opening";
 import { callCardProps } from "../ui/call-cards";
 import { type ApiClient, type FetchLike, createApiClient } from "./api";
 import { CallCardShelf } from "./call-cards";
@@ -154,8 +155,9 @@ function virtualTimers(rig: TestRig): TimerApi & { advance(ms: number): Promise<
   };
 }
 
-async function setup(opts: { hang?: string[]; hash?: (p: unknown) => Promise<string>; inputLevel?: () => number; wrapApi?: (api: ApiClient, rig: TestRig) => ApiClient; onControlCheck?: () => void; onToolCards?: VoiceClientDeps["onToolCards"]; onAudience?: VoiceClientDeps["onAudience"] } = {}) {
-  const rig = testRig();
+async function setup(opts: { greeting?: boolean; hang?: string[]; hash?: (p: unknown) => Promise<string>; inputLevel?: () => number; wrapApi?: (api: ApiClient, rig: TestRig) => ApiClient; onControlCheck?: () => void; onToolCards?: VoiceClientDeps["onToolCards"]; onAudience?: VoiceClientDeps["onAudience"] } = {}) {
+  // The opening greeting is off unless a test asks for it, so the call opens to LISTENING with nothing to say first.
+  const rig = testRig(opts.greeting === true ? undefined : NO_GREETING_ENV);
   // Brief 052: the first meeting is over, so the call opens to LISTENING with no meet line to say first.
   await meetAlreadyHappened(rig.store, UID, rig.deps.hasher);
   // One Memory to recall; extraction requests fail, recall requests answer from `recallAnswer`.
@@ -231,6 +233,47 @@ const specCreate = (events: any[]) => ofType(events, "response.create").find((e)
 const judgeCreate = (events: any[]) => ofType(events, "response.create").find((e) => e.response?.metadata?.purpose === "judge");
 
 describe("Voice_Client", () => {
+  it("the opening greeting: Franki speaks first on a call's open, worded by the model from the Head and one note, then an ordinary turn follows", async () => {
+    const { rig, vc, sent, routeCalls, speak, audio, peer } = await setup({ greeting: true });
+    vc.call();
+    await until(() => peer()?.remote === "v=0 answer", "the SDP answer");
+    peer().channel.open();
+    await until(() => replyCreates(sent()).length === 1, "the greeting's response.create");
+    const hello = replyCreates(sent())[0];
+    // No input and no tools: the model words a hello from the Head, the greeting's task and the one note.
+    expect(hello.response).toMatchObject({ conversation: "none", input: [], tools: [] });
+    expect(hello.response.instructions).toContain(OPENING_INSTRUCTION);
+    expect(hello.response.instructions).toMatch(/\n\nNotes:\n- It is \w+ (morning|afternoon|evening|night) for the owner\./u);
+    expect(hello.response.instructions).not.toContain("Say exactly this");
+    // The one Memory the owner told is what the note offers to ask after.
+    expect(hello.response.instructions).toContain("you may ask after one of them:");
+    expect(audio.muted).toBe(true);
+    expect(routeCalls("/api/turn")).toHaveLength(0);
+
+    const metadata = hello.response.metadata;
+    peer().channel.emit({ type: "response.created", response: { id: "resp_hello", metadata } });
+    peer().channel.emit({ type: "output_audio_buffer.started", response_id: "resp_hello" });
+    await until(() => !audio.muted, "the greeting's audio");
+    expect(vc.getSnapshot().phase).toBe("SPEAKING");
+    peer().channel.emit({ type: "response.output_audio_transcript.done", response_id: "resp_hello", transcript: "Morning! How is Pip doing?" });
+    peer().channel.emit({ type: "response.done", response: { id: "resp_hello", metadata } });
+    peer().channel.emit({ type: "output_audio_buffer.stopped", response_id: "resp_hello" });
+    await until(() => vc.getSnapshot().phase === "LISTENING", "LISTENING after the greeting");
+    await until(() => routeCalls("/api/receipt").some((c) => c.body.kind === "transcript"), "the greeting's transcript receipt");
+    await flush(200);
+    // What Franki said is stored as his own turn, as for any reply.
+    const sessionId = await sessionIdOf(rig);
+    const said = await rig.store.get<Turn>(UID, paths.turn(UID, sessionId, rig.deps.hasher.id(idParts.assistantTurn(sessionId, "resp_hello"))));
+    expect(said?.data).toMatchObject({ role: "assistant", text: "Morning! How is Pip doing?" });
+
+    // The owner answers: an ordinary turn, the call's first, with the greeting said only once.
+    await speak("item_1", "What is my dog called");
+    expect(routeCalls("/api/turn")).toHaveLength(1);
+    expect(routeCalls("/api/turn")[0]!.body).toMatchObject({ source: "asr", transcript: "What is my dog called", clientSeq: 1 });
+    expect(vc.getSnapshot().pending?.permit.kind ?? vc.getSnapshot().active?.permit.kind).toBe("slowOrdinary");
+    expect(replyCreates(sent()).filter((e) => e.response.instructions.includes(OPENING_INSTRUCTION))).toHaveLength(1);
+  });
+
   it("configures audio once, then updates only the tools when the specialist catalog arrives", async () => {
     const { rig, sent, routeCalls, connect, peer, track } = await setup();
     await connect();

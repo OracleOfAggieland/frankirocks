@@ -6,6 +6,7 @@ import { turnRoute } from "../routes/turn";
 import { paths } from "../store/paths";
 import { FAKE_HMAC_KEY, TEST_ENV, callRoute, testRig } from "../testing/fakes";
 import { meetAlreadyHappened, meetRowIds } from "../testing/meet";
+import { NO_GREETING_ENV } from "../testing/opening";
 import { asrTurn, openTestSession, typedTurn } from "../testing/session-fixtures";
 import { admitRule, fastODecisionId, lateHitDecisionId, recordFastO, recordLateHit } from "./seam";
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -146,7 +147,8 @@ describe("Admission_Seam: checks carried from devAdmit", () => {
   });
 
   it("the turn route admits in production (R8.2)", async () => {
-    const rig = testRig();
+    // The opening greeting is off: this test lists every decision, and the open's own is not its subject.
+    const rig = testRig(NO_GREETING_ENV);
     // Brief 052: the first meeting is over, so the open says no meet line and writes no meet rows here.
     await meetAlreadyHappened(rig.store, UID, rig.deps.hasher);
     const s = await openTestSession(rig);
@@ -158,7 +160,8 @@ describe("Admission_Seam: checks carried from devAdmit", () => {
   });
 
   it("one decision per outcome through the route, keyed by permitId; a replay makes none; the Permit binds the Stamp and the Deck", async () => {
-    const rig = testRig();
+    // The opening greeting is off: this test lists every decision, and the open's own is not its subject.
+    const rig = testRig(NO_GREETING_ENV);
     // Brief 052: the first meeting is over, so the open says no meet line and writes no meet rows here.
     await meetAlreadyHappened(rig.store, UID, rig.deps.hasher);
     const s = await openTestSession(rig);

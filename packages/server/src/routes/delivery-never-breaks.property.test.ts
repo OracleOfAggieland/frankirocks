@@ -6,7 +6,7 @@
 //
 // A store call is delivery's when the call's stack runs through `routes/delivery-wire.ts` or `server/src/time/`
 // (the tick, the choice and the render). The baseline counts them, so the detection is checked to find some.
-import { IDLE_SILENCE_MS, PERMIT_TTL_MS } from "@franki/core";
+import { IDLE_SILENCE_MS, PERMIT_TTL_MS, isOpeningGreeting } from "@franki/core";
 import { testId } from "@franki/core/testing";
 import fc from "fast-check";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -98,7 +98,11 @@ describe("brief 045 part D: delivery never breaks a route", () => {
       expect(working.res.body.proactive, `${route}: a line with delivery working`).not.toBeNull();
       const none = await run(route, () => true);
       expect(none.res.status).toBe(200);
-      expect(none.res.body.proactive).toBeNull();
+      // With delivery failing, no Moment is sent. The open's own greeting (admitted in its transaction, before
+      // delivery runs) is what stays there; the state route says nothing.
+      expect(none.res.body.proactive?.permit.momentIds ?? []).toEqual([]);
+      if (route === "state") expect(none.res.body.proactive).toBeNull();
+      else expect(isOpeningGreeting(none.res.body.proactive)).toBe(true);
       baseline.set(route, { body: withoutProactive(none.res.body), calls: working.calls });
       expect(working.calls, `${route}: delivery's store calls were found`).toBeGreaterThan(2);
     }

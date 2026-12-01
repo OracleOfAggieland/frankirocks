@@ -1,6 +1,6 @@
 // voice-control task 50 (brief 026): open carries a narrowed audience into the fresh call, with the swap line
 // (R14.2, R14.3, R14.8; design "Open with inheritance", "The swap line"; question 81).
-import { COMPANY_LINE, type CoreRules, type Ledger, type Session, payloadHash, tsFromMs } from "@franki/core";
+import { COMPANY_LINE, type CoreRules, type Ledger, type Session, isOpeningGreeting, payloadHash, tsFromMs } from "@franki/core";
 import { testId } from "@franki/core/testing";
 import { describe, expect, it } from "vitest";
 import { ok } from "../openai/fake";
@@ -17,6 +17,8 @@ import { openRoute } from "./open";
 import { turnRoute } from "./turn";
 
 const UID = "owner-1";
+/** No swap line: the one thing a private open may still carry is the opening greeting (owner, Nov 30). */
+const noSwapLine = (p: Parameters<typeof isOpeningGreeting>[0] | null) => expect(p === null || isOpeningGreeting(p)).toBe(true);
 const shellfish = { id: testId("rule"), subjectId: "self", code: "shellfish", state: "active" as const, anonymous: false, proof: null, proofRev: null, rootKeys: [], dependsOn: [] };
 
 async function rigWithCall(uid = UID, token?: string) {
@@ -104,21 +106,21 @@ describe("/api/session/open: the carried audience (task 50)", () => {
     expect(res.status).toBe(200);
     expect((await sessionOf(other.rig, res.body.sessionId)).audience).toBe("private");
     expect(res.body.deck.head.text).toContain(PERSONAL_FACT);
-    expect(res.body.proactive).toBeNull();
+    noSwapLine(res.body.proactive);
   });
 
-  it("an ordinary open, or one naming a private Session, starts private with no line (the machine plays any proactive)", async () => {
+  it("an ordinary open, or one naming a private Session, starts private with no swap line (the machine plays any proactive)", async () => {
     const { rig, s } = await rigWithCall();
     const plain = await open(rig, null, "open-plain");
-    expect(plain.body.proactive).toBeNull();
+    noSwapLine(plain.body.proactive);
     expect((await sessionOf(rig, plain.body.sessionId)).audience).toBe("private");
     const named = await open(rig, s.sessionId, "open-named");
-    expect(named.body.proactive).toBeNull();
+    noSwapLine(named.body.proactive);
     expect((await sessionOf(rig, named.body.sessionId)).audience).toBe("private");
     // A private Session with a stray waitDeadline still passes nothing on.
     await patchRecord<Session>(rig.store, UID, paths.session(UID, named.body.sessionId), { waitDeadline: tsFromMs(rig.clock.read().opsClock.now + 5_000) });
     const again = await open(rig, named.body.sessionId, "open-again");
-    expect(again.body.proactive).toBeNull();
+    noSwapLine(again.body.proactive);
   });
 
   it("an inherited company Session's own turns are admitted under its narrow Head, not blocked", async () => {

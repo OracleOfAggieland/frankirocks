@@ -56,6 +56,11 @@ export interface RuleInput {
    * condition of the ruling holds. Absent everywhere else.
    */
   meetLine?: AckText;
+  /**
+   * The opening greeting (owner, Nov 30: Franki speaks first when turned on), set only by the open's greeting writer
+   * (`server/opening.ts`) once every condition there holds. Absent everywhere else.
+   */
+  opening?: true;
 }
 
 export type NotesAllowed = "none" | "S0" | "all";
@@ -107,6 +112,10 @@ export function serverRule(i: RuleInput): RuleOutcome {
   // Brief 052 ruling 5: the first meeting's line, code's words with no tools and no notes, on an open before the owner
   // has spoken. No row below can carry a line nobody asked for, so it has its own; private only (fails closed).
   if (i.meetLine !== undefined) return i.audience === "private" ? permit("postCommitControl", "ack", "none", true, { line: i.meetLine }) : hold(["audience"]);
+  // The opening greeting: on a call's open, before the owner has spoken, the model words a short hello from one S0 note
+  // code picked. Scope `ack`, so the reply has no tools; S0 notes only; private only (fails closed). Nothing is playing
+  // on a fresh call, so it cuts nothing.
+  if (i.opening === true) return i.audience === "private" ? permit("postCommitControl", "ack", "S0", false) : hold(["audience"]);
   // 2. Pasted T text: no parse, postCommitControl, never an S1+ note (R8.10).
   if (i.source === "pasted") return i.noteSens === "S1+" ? hold(["sensitivity"]) : permit("postCommitControl", "reply", "S0", false);
   // 3. A tool continuation, once the Turn's parse has committed (R8.11, R12.7). All notes only on a judge-O (or
