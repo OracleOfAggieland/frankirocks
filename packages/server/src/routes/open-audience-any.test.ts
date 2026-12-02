@@ -8,6 +8,7 @@ import { decisionAnswer } from "../testing/decisions";
 import { type TestRig, callRoute, patchRecord, runScheduled, testRig } from "../testing/fakes";
 import { resetAs } from "../testing/seed";
 import { meetAlreadyHappened } from "../testing/meet";
+import { NO_GREETING_ENV } from "../testing/opening";
 import { asrTurn, typedTurn } from "../testing/session-fixtures";
 import { PERSONAL_FACT } from "../testing/two-memories";
 import { UID, closeWith, doorRig, postTurn, sessionOf } from "../testing/audience-doors";
@@ -68,7 +69,8 @@ describe("finding 4: an open that inherits a narrowed audience opens with the sw
     callRoute(rig, openRoute, { requestId: testId(label), initiator: "user", previousSessionId, clientZone: ZONE, visitId: VISIT });
 
   it("a company Session's wait expired; the open naming it is unknown and says nothing, not the S1 wish", async () => {
-    const rig = testRig();
+    // The greeting is off, so the first open carries the S1 wish the second one must not.
+    const rig = testRig(NO_GREETING_ENV);
     await resetAs(rig, UID, "v1", "r1", ZONE);
     // Brief 052 (M-1): a sample visit now meets Franki first; this test is about the line after, so the meeting is over.
     await meetAlreadyHappened(rig.store, UID, rig.deps.hasher);

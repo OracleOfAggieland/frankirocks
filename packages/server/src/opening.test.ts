@@ -2,7 +2,7 @@
 // useful based on what he knows about the user"). A call's open carries a hello the model words from one S0 note code
 // wrote; every line the open already had goes first, delivery's opening Moment replaces it, and a typed open, a
 // narrowed or held call, a reconnect and the switch get none.
-import { type CoreState, FORGET_ACK_TEXTS, type Ledger, MEET_LINE, type Memory, type Session, type Turn, type W, idParts, isOpeningGreeting, openingWhen, payloadHash, tsFromMs } from "@franki/core";
+import { type CoreState, FORGET_ACK_TEXTS, IDLE_SILENCE_MS, type Ledger, MEET_LINE, type Memory, PERMIT_TTL_MS, type Session, type Turn, type W, idParts, isOpeningGreeting, openingWhen, payloadHash, tsFromMs } from "@franki/core";
 import { testId } from "@franki/core/testing";
 import { describe, expect, it } from "vitest";
 import { fakeForgetResolve } from "./forget/resolve-port";
@@ -13,6 +13,7 @@ import { ok } from "./openai/fake";
 import { completed } from "./openai/responses";
 import { openRoute } from "./routes/open";
 import { receiptRoute } from "./routes/receipt";
+import { stateRoute } from "./routes/state";
 import { turnRoute } from "./routes/turn";
 import { paths } from "./store/paths";
 import { decisionAnswer } from "./testing/decisions";
@@ -47,6 +48,16 @@ const open = async (r: TestRig, label: string, o: { previousSessionId?: string |
 const post = (r: TestRig, body: unknown) => settle(callRoute(r, turnRoute, body), r.clock, r.timers).then((x) => x.value);
 const stampOf = (body: OpenBody) => ({ sessionId: body.sessionId, epoch: body.deck.epoch, policyRev: body.deck.policyRev, bundleRev: body.deck.bundleRev, rulesRev: body.deck.rulesRev, generation: 1 });
 const greeting = (body: OpenBody) => (body.proactive !== null && isOpeningGreeting(body.proactive as never) ? body.proactive : null);
+/** The browser's state poll on the open's Session; its `proactive` is the idle whisper, when one is due. */
+const poll = async (r: TestRig, body: OpenBody, as?: { token: unknown }): Promise<{ proactive: OpenBody["proactive"] }> =>
+  (
+    await callRoute(
+      r,
+      stateRoute,
+      { sessionId: body.sessionId, generation: 1, seen: { epoch: body.deck.epoch, policyRev: body.deck.policyRev, bundleRev: body.deck.bundleRev, rulesRev: body.deck.rulesRev }, ackStamp: null, speechStartedOpsAt: null },
+      as as never,
+    )
+  ).body;
 
 /** A rig past the first meeting, so the open has no line of its own ahead of the greeting. */
 async function rig(env: Record<string, string> = TEST_ENV): Promise<TestRig> {
@@ -238,19 +249,35 @@ describe("the opening greeting on /api/session/open", () => {
     expect(greeting(await open(refused, "o2", { previousSessionId: c.sessionId }))).not.toBeNull();
   });
 
-  it("delivery's opening Moment replaces the greeting when one is due; a replayed open carries the greeting, never the Moment twice", async () => {
+  it("a Moment that is due never takes the greeting's place: the open greets, and the call's first quiet moment says the Moment", async () => {
     const r = testRig();
     await resetAs(r, UID, "v1", "r1", ZONE);
     await meetAlreadyHappened(r.store, UID, r.deps.hasher);
     const body = { requestId: testId("open1"), initiator: "user", previousSessionId: null, clientZone: ZONE, visitId: testId("visit-v1") };
     const first = (await callRoute(r, openRoute, body)).body as OpenBody;
-    expect(first.proactive).toMatchObject({ permit: { kind: "proactive" }, whisper: { kind: "moment", text: "Good luck at 2 PM: Tessellate Labs final interview." } });
+    // The sample visit's wish is due, and the open still carries the hello.
+    expect(greeting(first)).not.toBeNull();
+    expect(first.proactive!.permit).toMatchObject({ kind: "postCommitControl", momentIds: [] });
+    expect(first.proactive!.whisper.text).not.toContain("Good luck");
+    // A replayed open (a lost answer) carries the same greeting.
     const again = (await callRoute(r, openRoute, body)).body as OpenBody;
     expect(again.sessionId).toBe(first.sessionId);
-    expect(greeting(again)).not.toBeNull();
-    expect(again.proactive!.permit.kind).toBe("postCommitControl");
+    expect(again.proactive).toEqual(first.proactive);
+    // Nothing more while the hello is being said.
+    r.clock.advance(IDLE_SILENCE_MS - 1_000);
+    expect((await poll(r, first)).proactive).toBeNull();
+    // Quiet after it: the state route says the wish that waited.
+    r.clock.advance(PERMIT_TTL_MS);
+    expect((await poll(r, first)).proactive).toMatchObject({ permit: { kind: "proactive" }, whisper: { kind: "moment", text: "Good luck at 2 PM: Tessellate Labs final interview." } });
   });
 
+  it("an open that may not greet still takes the Moment that is due as its line (the greeting off)", async () => {
+    const r = testRig({ ...TEST_ENV, FRANKI_SPEAK_FIRST: "off" });
+    await resetAs(r, UID, "v1", "r1", ZONE);
+    await meetAlreadyHappened(r.store, UID, r.deps.hasher);
+    const first = (await callRoute(r, openRoute, { requestId: testId("open1"), initiator: "user", previousSessionId: null, clientZone: ZONE, visitId: testId("visit-v1") })).body as OpenBody;
+    expect(first.proactive).toMatchObject({ permit: { kind: "proactive" }, whisper: { kind: "moment", text: "Good luck at 2 PM: Tessellate Labs final interview." } });
+  });
   it("what Franki said is stored from its transcript receipt, as the assistant's Turn of that Session", async () => {
     const r = await rig();
     const body = await open(r, "o1");
@@ -274,51 +301,52 @@ describe("the opening greeting on /api/session/open", () => {
 });
 
 describe("the opening greeting on a Kiroween Demo visit", () => {
-  it("the visitor's first call still opens on the takeout offer; the open after it greets Jeffrey with something he told Franki", async () => {
+  it("the visitor's first call opens on a hello to Jeffrey; the takeout offer waits for the first quiet moment and is said once", async () => {
     const { rig: r } = demoRig();
     const f = DEMO_FIXTURES.find((x) => x.id === KISSES_FIXTURE_ID)!;
     expect((await resetDemo(r, f.id, 1, ZONE)).status).toBe(200);
     await settle(r.sched.runAll(), r.clock, r.timers);
     const openDemo = async (label: string, previousSessionId: string | null = null) =>
       (await callRoute(r, openRoute, { requestId: testId(label), initiator: "user", previousSessionId, clientZone: ZONE, visitId: await currentVisit(r, VISITOR) }, { token: ANON })).body as OpenBody;
-    // A line of the open's own, said in full: admitted, played, and its words in the transcript receipt.
-    const hear = async (o: OpenBody, n: number) => {
-      const line = o.proactive!;
+    // A line said in full: admitted, played, and its words in the transcript receipt.
+    const hear = async (line: NonNullable<OpenBody["proactive"]>, n: number) => {
       const rc = (extra: Record<string, unknown>) =>
         callRoute(r, receiptRoute, { requestId: testId(`demo-rc-${n}-${String(extra.kind ?? "said")}`), stamp: line.permit.stamp, responseId: `resp_demo_${n}`, kind: "transcript", momentIds: [], noteIds: [], pendingId: null, permitKind: null, text: null, ...extra }, { token: ANON });
       await rc({ kind: "admitted", momentIds: line.permit.momentIds, noteIds: line.permit.noteIds, permitKind: "proactive" });
       await rc({ kind: "playbackStarted", momentIds: line.permit.momentIds });
       await rc({ momentIds: line.permit.momentIds, text: line.whisper.text });
-      await patchRecord<Session>(r.store, VISITOR, paths.session(VISITOR, o.sessionId), { status: "closed", closedAt: tsFromMs(r.clock.read().opsClock.now) });
     };
     const first = await openDemo("demo-1");
     expect(first.state).toBe("connecting");
-    // The first call opens on the takeout offer, worded by code, not on a hello.
-    expect(first.proactive).toMatchObject({ permit: { kind: "proactive" }, whisper: { kind: "moment" } });
-    expect(first.proactive!.whisper.text).toContain("$186 on takeout");
-    expect(greeting(first)).toBeNull();
-    await hear(first, 1);
-    // Once the Moments due at an open have been said, the next call opens on the greeting.
-    let greeted: OpenBody | null = null;
-    let previous = first.sessionId;
-    for (let i = 2; i < 8 && greeted === null; i++) {
-      const o = await openDemo(`demo-${i}`, previous);
-      expect(o.proactive).not.toBeNull();
-      if (greeting(o) !== null) greeted = o;
-      else await hear(o, i);
-      previous = o.sessionId;
-    }
-    expect(greeted).not.toBeNull();
-    const g = greeting(greeted!)!;
+    // The call opens on the hello, never on the offer: the note is the weekday and what Jeffrey told Franki.
+    const g = greeting(first)!;
+    expect(g).not.toBeNull();
+    expect(g.permit.momentIds).toEqual([]);
+    expect(g.whisper.text).not.toContain("$186");
     expect(g.whisper.text).toContain("you may ask after one of them:");
-    expect(greeted!.deck.head.text).toContain("You're talking with Jeffrey");
+    // The Head names him, and tells the model to say the first name only.
+    expect(first.deck.head.text).toContain("You're talking with Jeffrey Kisses.");
+    expect(first.deck.head.text).toContain("say only the first name");
     // Every quoted line is one of the persona's own told lines in the Head.
-    const quoted = [...g.whisper.text.matchAll(/"([^"]+)"/gu)].map((m) => m[1]!);
+    const quoted = g.whisper.text.split('"').filter((_, i) => i % 2 === 1);
     expect(quoted.length).toBeGreaterThan(0);
-    for (const q of quoted) expect(greeted!.deck.head.text).toContain(q);
+    for (const q of quoted) expect(first.deck.head.text).toContain(q);
+    // Quiet after the hello: the state route says the takeout offer, worded by code.
+    r.clock.advance(PERMIT_TTL_MS + IDLE_SILENCE_MS);
+    const offer = (await poll(r, first, { token: ANON })).proactive!;
+    expect(offer).toMatchObject({ permit: { kind: "proactive" }, whisper: { kind: "moment" } });
+    expect(offer.whisper.text).toContain("$186 on takeout");
+    await hear(offer, 1);
+    // Heard once: the next quiet moment doesn't say it again.
+    r.clock.advance(PERMIT_TTL_MS + IDLE_SILENCE_MS);
+    expect((await poll(r, first, { token: ANON })).proactive?.whisper.text ?? "").not.toContain("$186 on takeout");
+    // The next call opens on a hello again.
+    await patchRecord<Session>(r.store, VISITOR, paths.session(VISITOR, first.sessionId), { status: "closed", closedAt: tsFromMs(r.clock.read().opsClock.now) });
+    const second = await openDemo("demo-2", first.sessionId);
+    expect(greeting(second)).not.toBeNull();
+    expect(second.proactive!.whisper.text).not.toContain("$186");
   });
 });
-
 describe("the greeting's conditions and note, alone", () => {
   const base = { surface: "call" as const, acked: false, inherited: false, audience: "private", crisis: false, held: false, resumed: false };
 

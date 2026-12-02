@@ -5,9 +5,10 @@
  * Franki (`core/opening.ts`). It is the open's last choice of a first line:
  *
  *   1. a forget's acknowledgment, 2. the swap line, 3. the first meeting's line (all in the open's transaction, as
- *      before), 4. this greeting, admitted in the same transaction, then 5. after commit, delivery's opening Moment,
- *      which replaces the greeting when one is due (a wish, the takeout offer): it was worded by code and is the more
- *      useful first line. A greeting replaced that way leaves its Permit's decision behind, unused.
+ *      before), 4. this greeting, admitted in the same transaction. A greeting keeps the slot (owner, Dec 1: "You
+ *      never start a conversation with a human without a greeting"): a Moment that is due (a wish, the takeout offer)
+ *      is said at the call's first quiet moment, by the state route's idle whisper. 5. Only an open that may not
+ *      greet (a typed open, a reconnect, the switch off) still takes delivery's opening Moment as its first line.
  *
  * Nothing is stored for it: no row counts greetings and no cap applies, since the owner asked for the call. What was
  * said is the assistant Turn its transcript receipt writes, as for any reply.

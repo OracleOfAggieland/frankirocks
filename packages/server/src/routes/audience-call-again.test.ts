@@ -10,6 +10,7 @@ import { decisionAnswer } from "../testing/decisions";
 import { runScheduled, testRig } from "../testing/fakes";
 import { resetAs } from "../testing/seed";
 import { meetAlreadyHappened } from "../testing/meet";
+import { NO_GREETING_ENV } from "../testing/opening";
 import { ScriptCall } from "../testing/voice-call";
 
 const UID = "owner-1";
@@ -25,7 +26,9 @@ async function call(rig: ReturnType<typeof testRig>) {
 
 describe("brief 045 part S: a company call, then call again", () => {
   it("the company hit ends the call; on the next call nothing unprompted but the swap line is heard", async () => {
-    const rig = testRig();
+    // The greeting is off, so the first call opens on the wish, as it did when this was written; the test is about
+    // what the second, narrowed call may say unprompted.
+    const rig = testRig(NO_GREETING_ENV);
     rig.openai.always("responses.create", ok(completed("All right.")));
     rig.openai.always("realtime.calls.hangup", ok(null));
     await resetAs(rig, UID, "v1", "r1", ZONE);

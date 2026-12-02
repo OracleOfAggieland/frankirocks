@@ -65,7 +65,7 @@ export const STYLE_TEXT = "Style: plain spoken English, one idea at a time, no l
 // Brief 052 ruling 3: the owner's name, in the `now` section straight after the `Now:` line, private audience only.
 /** The line when the owner's own name is known; it carries that Memory's ref. */
 export const knownNameLine = (name: string): string =>
-  `You're talking with ${name}. Say their name when you greet them, when you celebrate or comfort them, and when you say goodbye. Leave it out otherwise: a name in every reply sounds fake.`;
+  `You're talking with ${name}. Say their name when you greet them, when you celebrate or comfort them, and when you say goodbye.${name.trim().includes(" ") ? " If that is a first and last name, say only the first name, the way a friend would." : ""} Leave it out otherwise: a name in every reply sounds fake.`;
 /** The line when it isn't: fixed text, no ref. */
 export const NO_NAME_LINE =
   "The owner hasn't told you what to call them. Don't ask for it yourself. If they tell you, say it back once so they can correct it, then in one short sentence say you can help with their day, food and money, and ask what they'd like help with first. If they'd rather not say, drop it.";

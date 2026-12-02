@@ -31,8 +31,19 @@ async function clone(env?: Record<string, string>) {
 }
 
 describe("delivery on open", () => {
-  it("a seeded clone's open says the wish first, as the Proactive, with a proactive Permit for that moment", async () => {
+  it("a seeded clone's open greets: the wish that is due waits for a quiet moment, and the open renders no Moment", async () => {
     const rig = await clone();
+    const res = await callRoute(rig, openRoute, openBody(1));
+    expect(res.status).toBe(200);
+    expect(isOpeningGreeting(res.body.proactive)).toBe(true);
+    expect(res.body.proactive.permit.momentIds).toEqual([]);
+    // Delivery's tick ran, so the wish stands ready; nothing chose or rendered it.
+    const [[, wish]] = ofKind(await momentsOf(rig, UID), "wish") as [[string, Moment]];
+    expect(wish.rendered).toBeNull();
+  });
+
+  it("an open that may not greet says the wish first, as the Proactive, with a proactive Permit for that moment", async () => {
+    const rig = await clone(NO_GREETING_ENV);
     const res = await callRoute(rig, openRoute, openBody(1));
     expect(res.status).toBe(200);
     const [[wishId, wish]] = ofKind(await momentsOf(rig, UID), "wish") as [[string, Moment]];
@@ -42,23 +53,20 @@ describe("delivery on open", () => {
     expect(wish.rendered).not.toBeNull();
   });
 
-  it("a replayed open (a lost answer) never carries the Moment: the line is never sent twice from one render", async () => {
+  it("a replayed open (a lost answer) carries the open's own stored answer: the same greeting, never a Moment", async () => {
     const rig = await clone();
     const first = await callRoute(rig, openRoute, openBody(1));
-    expect(first.body.proactive).toMatchObject({ permit: { kind: "proactive" }, whisper: { kind: "moment" } });
+    expect(isOpeningGreeting(first.body.proactive)).toBe(true);
     const again = await callRoute(rig, openRoute, openBody(1));
     expect(again.status).toBe(200);
     expect(again.body.sessionId).toBe(first.body.sessionId);
-    // What the replay does carry is the open's own stored answer: the opening greeting the Moment had replaced.
-    expect(isOpeningGreeting(again.body.proactive)).toBe(true);
-    expect(again.body.proactive.permit.momentIds).toEqual([]);
-    expect(again.body.proactive.whisper.text).not.toBe(first.body.proactive.whisper.text);
+    expect(again.body.proactive).toEqual(first.body.proactive);
   });
 
-  it("with the greeting off, a replayed open carries no Proactive at all", async () => {
+  it("with the greeting off, a replayed open never carries the Moment: the line is never sent twice from one render", async () => {
     const rig = await clone(NO_GREETING_ENV);
     const first = await callRoute(rig, openRoute, openBody(1));
-    expect(first.body.proactive).not.toBeNull();
+    expect(first.body.proactive).toMatchObject({ permit: { kind: "proactive" }, whisper: { kind: "moment" } });
     const again = await callRoute(rig, openRoute, openBody(1));
     expect(again.body.sessionId).toBe(first.body.sessionId);
     expect(again.body.proactive).toBeNull();
@@ -95,11 +103,11 @@ describe("delivery as an idle whisper (the state route)", () => {
   it("nothing before IDLE_SILENCE_MS of quiet; then the leased moment, once per Permit", async () => {
     const rig = await clone();
     const open = await callRoute(rig, openRoute, openBody(1));
-    expect(open.body.proactive).not.toBeNull();
-    // The open's line is not admitted; while the browser is talking nothing more is sent.
+    // The open carries the greeting; the wish that is due waits behind it.
+    expect(isOpeningGreeting(open.body.proactive)).toBe(true);
     rig.clock.advance(IDLE_SILENCE_MS - 1_000);
     expect((await poll(rig, open)).body.proactive).toBeNull();
-    // Past the open's Permit and 8 s of quiet, the unadmitted wish is offered again as an idle whisper.
+    // Past the open's Permit and 8 s of quiet, the wish is offered as an idle whisper.
     rig.clock.advance(PERMIT_TTL_MS);
     const idle = await poll(rig, open);
     expect(idle.body.proactive).toMatchObject({ permit: { kind: "proactive" }, whisper: { text: "Good luck at 2 PM: Tessellate Labs final interview." } });

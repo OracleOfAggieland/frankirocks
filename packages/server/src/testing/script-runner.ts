@@ -56,6 +56,7 @@ import { extractOutput } from "./extract-fixtures";
 import type { FakeSlotsScript } from "./fake-fast-slots";
 import { type TestRig, callRoute, runScheduled, settle, testRig } from "./fakes";
 import { meetAlreadyHappened } from "./meet";
+import { NO_GREETING_ENV } from "./opening";
 import { ScriptCall } from "./voice-call";
 
 export const SCRIPT_UID = "owner-1";
@@ -321,6 +322,12 @@ export interface Script {
   steps: Step[];
   /** Checked against every output from the step labeled `from` (or the first step) to the end. */
   neverSay?: { from?: string; tokens: Never[]; channels?: Channel[] };
+  /**
+   * The opening greeting on, as deployed: a call's open greets, and a line that is due waits for the call's first
+   * quiet moment. Without it the greeting is off (`NO_GREETING_ENV`): a script about delivery's own lines opens on
+   * them, as an open that may not greet does (a typed open, a reconnect).
+   */
+  greeting?: true;
 }
 
 export class ScriptFailure extends Error {
@@ -343,8 +350,8 @@ export interface RunOptions {
   check?: string;
 }
 
-export function newWorld(): World {
-  const rig = testRig();
+export function newWorld(greeting = false): World {
+  const rig = greeting ? testRig() : testRig(NO_GREETING_ENV);
   return {
     rig,
     uid: SCRIPT_UID,
@@ -366,7 +373,7 @@ export function newWorld(): World {
 
 /** Runs a script. Resolves with the world, or throws a ScriptFailure at the first failed assertion. */
 export async function runScript(script: Script, opts: RunOptions = {}): Promise<World> {
-  const w = newWorld();
+  const w = newWorld(script.greeting === true);
   if (opts.check !== undefined && !script.steps.some((s) => s.label === opts.check && s.waits !== undefined)) {
     throw new Error(`runScript: no waiting step "${opts.check}" in ${script.name}`);
   }

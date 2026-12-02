@@ -10,6 +10,7 @@ import { paths } from "../store/paths";
 import { callRoute, patchRecord, settle, testRig } from "../testing/fakes";
 import { resetAs, stateOf } from "../testing/seed";
 import { meetAlreadyHappened } from "../testing/meet";
+import { NO_GREETING_ENV } from "../testing/opening";
 import { openTestSession } from "../testing/session-fixtures";
 import { reminderHeldId } from "./held-reminder";
 import { confirmReminder, offerReminder, recordPendingRendered } from "./reminder";
@@ -23,7 +24,9 @@ const DAY = 24 * 60 * MINUTE;
 const LATE = "You asked me to remind you about Call the vet at 10 PM. I held it.";
 
 async function heldReminder() {
-  const rig = testRig();
+  // The greeting keeps the open's slot when it may be said; this is about the due line at an open that may not
+  // greet (a typed open, a reconnect), so the greeting is off.
+  const rig = testRig(NO_GREETING_ENV);
   await resetAs(rig, UID, "v1", "r1", ZONE);
   // Brief 052 (M-1): a sample visit now meets Franki first; this test is about the line after, so the meeting is over.
   await meetAlreadyHappened(rig.store, UID, rig.deps.hasher);

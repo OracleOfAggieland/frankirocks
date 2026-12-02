@@ -162,6 +162,18 @@ export async function openingProactive(ctx: RouteContext, stamp: Omit<Stamp, "tu
   return withinDeadline(work.catch((e: unknown) => logged(ctx, "opening", e)), deadline - start, deps.timers);
 }
 
+/**
+ * The open's tick alone, for an open whose first line is the opening greeting (`../opening.ts`). A moment that came
+ * due since the last tick is derived and opened here, within what is left of the open's budget, so the call's first
+ * quiet moment can say it (`idleProactive`). Nothing is chosen or rendered. Never fails the route; past the budget the
+ * open answers and the tick keeps running.
+ */
+export async function openingTick(ctx: RouteContext, budgetMs: number): Promise<void> {
+  const left = budgetMs - OPEN_ANSWER_MARGIN_MS;
+  if (!(left > 0)) return;
+  await raceLimit(memoryTick(ctx).catch((e: unknown) => logged(ctx, "openingTick", e)), left, ctx.deps.timers);
+}
+
 /** Logs a failed delivery read by name only, and says nothing. */
 function logged(ctx: RouteContext, mode: string, e: unknown): null {
   ctx.deps.log("delivery.failed", { mode, error: e instanceof Error ? e.name : "unknown" });

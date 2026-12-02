@@ -7,7 +7,7 @@
  * `apps/web/src/client/hash.ts` does), and each `response.create` to a model that plays it, ends it and reports
  * its transcript. Nothing here decides whether a line may play: the machine does.
  */
-import { type RealtimeClientEvent, type VoiceCommand, type VoiceEvent, type VoiceState, admissionPayload, canonicalBytes, initialVoiceState, step } from "@franki/core";
+import { OPENING_INSTRUCTION, type RealtimeClientEvent, type VoiceCommand, type VoiceEvent, type VoiceState, admissionPayload, canonicalBytes, initialVoiceState, step } from "@franki/core";
 import { testId } from "@franki/core/testing";
 import { sha256Hex } from "../crypto";
 import { closeRoute } from "../routes/close";
@@ -30,10 +30,14 @@ export interface CallLog {
   heard: string[];
 }
 
-/** The text a `response.create` says verbatim, or its whole instructions. */
+/** What this stand-in model says for the opening greeting, which the real one words itself. */
+export const GREETING_HEARD = "Hey, good to hear from you.";
+
+/** The text a `response.create` says verbatim, the greeting's stand-in words, or its whole instructions. */
 function spokenOf(e: RealtimeClientEvent): string {
   const r = (e.response ?? {}) as { instructions?: string };
   const text = r.instructions ?? "";
+  if (text.includes(OPENING_INSTRUCTION)) return GREETING_HEARD;
   const quoted = /"([^"]+)"/.exec(text);
   return quoted?.[1] ?? text;
 }

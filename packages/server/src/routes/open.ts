@@ -53,7 +53,7 @@ import { type Proactive, type Session, turnRef } from "@franki/core";
 import { admitRule } from "../admission/seam";
 import { holdCarried, inheritCandidates, inheritedSession, narrowestInherited, speaksSwapLine, swapLineRule, swapLineTurnId } from "../audience-swap";
 import { checkOpenVisit } from "./open-visit";
-import { openingProactive } from "./delivery-wire";
+import { openingProactive, openingTick } from "./delivery-wire";
 // Brief 048: the forget's acknowledgment on a fresh call.
 import { ackRule, ackTurnId, dueAcks, outsideTx, readAckCandidates, takeDueAck } from "../forget/ack";
 // Brief 052: the first meeting's line.
@@ -292,8 +292,8 @@ async function openInMutation(ctx: RouteContext, req: OpenReq, times: OpenTimes)
       }
       // The opening greeting (owner, Nov 30: "make Franki talk first when turned on"): after every line above had its
       // turn, a call's open that is private with nothing inherited, no crisis or hold, and not a reconnect, carries a
-      // hello the model words from one S0 note code wrote (`server/opening.ts`). Delivery's opening Moment, chosen
-      // after commit, replaces it when one is due.
+      // hello the model words from one S0 note code wrote (`server/opening.ts`). It keeps the slot: a Moment that is
+      // due waits for the call's first quiet moment (below, after commit).
       let greeting = false;
       const greets = speakFirstOn(deps.env) && mayGreet({ surface, acked: ack !== null, inherited: inherited !== null, audience: created.audience, crisis: created.modifiers.crisis !== null, held: holdCarried(state, pair.worldClock.now), resumed });
       if (proactive === null && greets) {
@@ -337,13 +337,22 @@ async function openInMutation(ctx: RouteContext, req: OpenReq, times: OpenTimes)
     // Brief 030 part A: delivery's opening line, gated inside `chooseNow`, only where no swap line was spoken.
     // Brief 045 (finding 4): an open that inherited a narrowed audience says the swap line or nothing.
     // Brief 045, finding 3: no Deck, no line (its Permit binds the Deck's Head and safe turns).
-    // The opening greeting is the one line delivery may replace: a Moment due now was worded by code from what Franki
-    // knows, so it opens the call and the greeting's Permit goes unused. With nothing due, the greeting stays.
-    if (stamp === null || response.state !== "connecting" || (response.proactive !== null && !greeting) || narrow || response.deck === null) return response;
+    if (stamp === null || response.state !== "connecting" || narrow || response.deck === null) return response;
+    if (response.proactive !== null) {
+      // The opening greeting keeps its place (owner, Dec 1: "You never start a conversation with a human without a
+      // greeting"): a Moment that is due does not open the call in its stead. Only delivery's tick runs here, so a
+      // Moment that came due is ready, and the call's first quiet moment says it (`idleProactive`), as it does after
+      // the first meeting's line.
+      if (greeting) {
+        await openingTick(ctx, OPEN_BUDGET_MS - times.elapsed());
+        times.lap("deliveryMs");
+      }
+      return response;
+    }
     // The budget is the contract; the line is optional: delivery gets what is left of it, as one deadline.
     const proactive = await openingProactive(ctx, stamp, OPEN_BUDGET_MS - times.elapsed(), session ?? undefined, response.deck);
     times.lap("deliveryMs");
-    return proactive === null ? response : { ...response, proactive };
+    return { ...response, proactive };
   });
 }
 

@@ -13,6 +13,7 @@ import { turnRoute } from "../routes/turn";
 import { paths } from "../store/paths";
 import { callRoute, testRig } from "./fakes";
 import { meetAlreadyHappened } from "./meet";
+import { NO_GREETING_ENV } from "./opening";
 import { type OpenedSession, asrTurn, openTestSession } from "./session-fixtures";
 
 export const UID = "owner-1";
@@ -33,7 +34,9 @@ async function insertHeroRows(rig: ReturnType<typeof testRig>, rows: readonly Ro
 }
 
 export async function hero() {
-  const rig = testRig();
+  // The offer is the open's line under test. An open that may greet keeps its slot for the greeting and leaves the
+  // offer to the first quiet moment (`../opening.test.ts` walks that order), so the greeting is off here.
+  const rig = testRig(NO_GREETING_ENV);
   rig.clock.setWorld(instantAt("2026-10-26", 12 * 60, HERO_ZONE));
   await ensureCoreDocs(UID, rig.deps);
   // Brief 052: the hero offer is the opening line under test, so the first meeting is already over.
